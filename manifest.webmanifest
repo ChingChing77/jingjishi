@@ -1,0 +1,16 @@
+{
+  "name": "中级经济师备考系统 2026",
+  "short_name": "中级经济师",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#6a4bf0",
+  "start_url": "./",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
