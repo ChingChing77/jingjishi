@@ -1,6 +1,6 @@
 /* 中级经济师备考系统 · 静态壳缓存（仅缓存前端静态资源，绝不拦截 Supabase API） */
 'use strict';
-const CACHE = 'economist-pro-v2';
+const CACHE = 'economist-pro-v3';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {

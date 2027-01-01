@@ -273,15 +273,35 @@
         <div class="card">
           <h2>📈 练习记录（云端自动同步）</h2>
           <div class="rgrid" id="recStatGrid"></div>
-          <h3>🏁 测验历史</h3>
-          <div id="recHist"></div>
-          <div class="bar" style="margin-top:14px">
+          <div class="bar" style="margin:12px 0 16px">
             <button class="btn" id="recSyncNow" type="button">☁ 立即同步云端</button>
             <button class="btn" id="recExport" type="button">⬇ 导出备份 JSON</button>
             <button class="btn" id="recImportBtn" type="button">⬆ 导入备份</button>
             <input type="file" id="recImportFile" accept="application/json,.json" style="display:none">
             <button class="btn" id="recClear" type="button">🗑 清空本科目记录</button>
             <span class="stat" id="syncStatusText"></span>
+          </div>
+          <div class="fold-box" id="recHistBox">
+            <button class="fold-head" id="recHistToggle" type="button" aria-expanded="false">
+              <span class="fold-title">🏁 测验历史 <small id="recHistCount"></small></span>
+              <span class="fold-preview" id="recHistPreview"></span>
+              <span class="fold-arrow" id="recHistArrow">展开 ▾</span>
+            </button>
+            <div class="fold-body" id="recHistBody" style="display:none">
+              <div id="recHist"></div>
+              <div class="bar" id="recHistMoreBar" style="display:none;margin-top:8px"><button class="btn" id="recHistMore" type="button">加载更多</button></div>
+            </div>
+          </div>
+          <div class="fold-box" id="recItemsBox" style="margin-top:12px">
+            <button class="fold-head" id="recItemsToggle" type="button" aria-expanded="false">
+              <span class="fold-title">📝 已练习题目清单 <small id="recItemsCount"></small></span>
+              <span class="fold-preview" id="recItemsPreview"></span>
+              <span class="fold-arrow" id="recItemsArrow">展开 ▾</span>
+            </button>
+            <div class="fold-body" id="recItemsBody" style="display:none">
+              <div id="recItemsList"></div>
+              <div class="bar" id="recItemsMoreBar" style="display:none;margin-top:8px"><button class="btn" id="recItemsMore" type="button">加载更多</button></div>
+            </div>
           </div>
         </div>
       </section>

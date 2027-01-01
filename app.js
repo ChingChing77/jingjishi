@@ -85,8 +85,10 @@
   let CURRENT_VIEW = 'home';
 
   // 用户进度状态（按 user_id × subject 隔离）
-  let REC = {}, HIST = [], MASTER = {}, WRONG = {}, FAV = {}, DEL = { rec: {}, wrong: {}, fav: {}, master: {} };
+  function emptyDel() { return { rec: {}, wrong: {}, fav: {}, master: {}, recClearAt: 0, histClearAt: 0, wrongClearAt: 0, favClearAt: 0 }; }
+  let REC = {}, HIST = [], MASTER = {}, WRONG = {}, FAV = {}, DEL = emptyDel();
   let _syncTimer = null, _syncDirty = false, _lastPullAt = 0;
+  let _histOpen = false, _histShown = 20, _recItemsOpen = false, _recItemsShown = 20;
 
   function hasVip(subj) {
     const s = subj || SUBJ;
@@ -111,7 +113,11 @@
       rec: (dl && dl.rec) || {},
       wrong: (dl && dl.wrong) || {},
       fav: (dl && dl.fav) || {},
-      master: (dl && dl.master) || {}
+      master: (dl && dl.master) || {},
+      recClearAt: +(dl && dl.recClearAt) || 0,
+      histClearAt: +(dl && dl.histClearAt) || 0,
+      wrongClearAt: +(dl && dl.wrongClearAt) || 0,
+      favClearAt: +(dl && dl.favClearAt) || 0
     };
   }
 
@@ -200,45 +206,54 @@
     return '<div class="exans"><span class="lb">✅ 正确答案</span>' + lts + '<span style="font-size:12px;color:var(--muted)">' + (isM ? ('多选题 · 共 ' + arr.length + ' 项') : '单选题') + '</span></div>';
   }
 
-  // ---------------- 云端进度同步（带 tombstone 合并） ----------------
+  // ---------------- 云端进度同步（带单条 tombstone + 清空水位线合并） ----------------
   function mergePayload(remote) {
     if (!remote || typeof remote !== 'object') return;
     if (remote.del && typeof remote.del === 'object') {
       ['rec', 'wrong', 'fav', 'master'].forEach((b) => {
         const src = remote.del[b];
-        if (!src) return;
+        if (!src || typeof src !== 'object') return;
         for (const k in src) { const ts = +src[k] || 0; if (ts > (DEL[b][k] || 0)) DEL[b][k] = ts; }
       });
+      ['recClearAt', 'histClearAt', 'wrongClearAt', 'favClearAt'].forEach((k) => {
+        const ts = +remote.del[k] || 0;
+        if (ts > (DEL[k] || 0)) DEL[k] = ts;
+      });
     }
-    for (const k in REC) { if (DEL.rec[k] && DEL.rec[k] >= (REC[k].t || 0)) delete REC[k]; }
-    for (const k in WRONG) { if (DEL.wrong[k] && DEL.wrong[k] >= (+WRONG[k] || 0)) delete WRONG[k]; }
-    for (const k in FAV) { if (DEL.fav[k] && DEL.fav[k] >= (+FAV[k] || 0)) delete FAV[k]; }
+    const rCut = DEL.recClearAt || 0, hCut = DEL.histClearAt || 0, wCut = DEL.wrongClearAt || 0, fCut = DEL.favClearAt || 0;
+    for (const k in REC) { const t = (REC[k] && REC[k].t) || 0; if (t <= rCut || (DEL.rec[k] && DEL.rec[k] >= t)) delete REC[k]; }
+    HIST = HIST.filter((h) => h && (h.t || 0) > hCut);
+    for (const k in WRONG) { const t = +WRONG[k] || 0; if (t <= wCut || (DEL.wrong[k] && DEL.wrong[k] >= t)) delete WRONG[k]; }
+    for (const k in FAV) { const t = +FAV[k] || 0; if (t <= fCut || (DEL.fav[k] && DEL.fav[k] >= t)) delete FAV[k]; }
     for (const k in DEL.master) { if (DEL.master[k] && MASTER[k] && !((remote.master && remote.master[k]) && ((remote.ts || 0) > DEL.master[k]))) delete MASTER[k]; }
 
     if (remote.rec) {
       for (const k in remote.rec) {
         const r = remote.rec[k]; if (!r) continue;
         const rt = r.t || 0;
-        if (DEL.rec[k] && DEL.rec[k] >= rt) continue;
+        if (rt <= rCut || (DEL.rec[k] && DEL.rec[k] >= rt)) continue;
         if (!REC[k] || rt > (REC[k].t || 0)) REC[k] = r;
       }
     }
     if (Array.isArray(remote.hist)) {
       const seen = {};
-      HIST.concat(remote.hist).forEach((h) => { if (h && h.t) seen[h.t + '|' + (h.title || '')] = h; });
+      HIST.concat(remote.hist).forEach((h) => {
+        if (!h || !h.t || h.t <= hCut) return;
+        seen[h.t + '|' + (h.title || '')] = h;
+      });
       HIST = Object.keys(seen).map((k) => seen[k]).sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-200);
     }
     if (remote.wrong) {
       for (const k in remote.wrong) {
         const t = +remote.wrong[k] || 0;
-        if (!t || (DEL.wrong[k] && DEL.wrong[k] >= t)) continue;
+        if (!t || t <= wCut || (DEL.wrong[k] && DEL.wrong[k] >= t)) continue;
         if (!WRONG[k] || t > (+WRONG[k] || 0)) WRONG[k] = t;
       }
     }
     if (remote.fav) {
       for (const k in remote.fav) {
         const t = +remote.fav[k] || 0;
-        if (!t || (DEL.fav[k] && DEL.fav[k] >= t)) continue;
+        if (!t || t <= fCut || (DEL.fav[k] && DEL.fav[k] >= t)) continue;
         if (!FAV[k] || t > (+FAV[k] || 0)) FAV[k] = t;
       }
     }
@@ -1100,9 +1115,60 @@
       [ks.length, '累计练习题数'], [ok, '答对题数'], [no, '答错题数'],
       [rate + '%', '正确率'], [HIST.length, '交卷次数'], [Object.keys(WRONG).length, '错题本']
     ].map((c) => '<div class="rstat"><div class="v">' + c[0] + '</div><div class="k">' + c[1] + '</div></div>').join('');
-    $('recHist').innerHTML = HIST.length
-      ? HIST.slice().reverse().slice(0, 30).map((h) => '<div class="pill" style="display:flex;justify-content:space-between;gap:10px"><span><b>' + esc(h.title) + '</b> · ' + h.score + ' / ' + h.max + ' 分（答对 ' + h.correct + '/' + h.total + '）</span><span style="color:var(--muted)">' + fmtTime(h.t) + '</span></div>').join('')
-      : '<div class="empty">暂无交卷历史</div>';
+
+    // 1) 可折叠：测验历史
+    const revHist = HIST.slice().reverse();
+    $('recHistCount').textContent = '（共 ' + revHist.length + ' 条）';
+    $('recHistPreview').textContent = revHist.length
+      ? ('最新：' + revHist[0].title + ' · ' + revHist[0].score + '/' + revHist[0].max + '分')
+      : '暂无交卷记录';
+    $('recHistToggle').setAttribute('aria-expanded', _histOpen ? 'true' : 'false');
+    $('recHistArrow').textContent = _histOpen ? '收起 ▴' : '展开 ▾';
+    $('recHistBody').style.display = _histOpen ? 'block' : 'none';
+    if (_histOpen) {
+      const showH = revHist.slice(0, _histShown);
+      $('recHist').innerHTML = showH.length
+        ? showH.map((h) => '<div class="pill" style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px"><span><b>' + esc(h.title) + '</b> · ' + h.score + ' / ' + h.max + ' 分（答对 ' + h.correct + '/' + h.total + '）</span><span style="color:var(--muted);flex:none">' + fmtTime(h.t) + '</span></div>').join('')
+        : '<div class="empty">暂无交卷历史</div>';
+      $('recHistMoreBar').style.display = revHist.length > showH.length ? '' : 'none';
+      $('recHistMore').textContent = '加载更多（还有 ' + (revHist.length - showH.length) + ' 条）';
+    }
+
+    // 2) 可折叠：已练习题目清单
+    const sortedRecIds = ks.sort((a, b) => ((REC[b] && REC[b].t) || 0) - ((REC[a] && REC[a].t) || 0));
+    $('recItemsCount').textContent = '（共 ' + sortedRecIds.length + ' 题）';
+    $('recItemsPreview').textContent = sortedRecIds.length
+      ? ('答对 ' + ok + ' · 答错 ' + no + ' · 点击展开查看明细')
+      : '暂无作答记录';
+    $('recItemsToggle').setAttribute('aria-expanded', _recItemsOpen ? 'true' : 'false');
+    $('recItemsArrow').textContent = _recItemsOpen ? '收起 ▴' : '展开 ▾';
+    $('recItemsBody').style.display = _recItemsOpen ? 'block' : 'none';
+    if (_recItemsOpen) {
+      renderRecItemsList(sortedRecIds);
+    }
+  }
+
+  async function renderRecItemsList(sortedIds) {
+    const box = $('recItemsList');
+    if (!sortedIds.length) {
+      box.innerHTML = '<div class="empty">暂无练习记录</div>';
+      $('recItemsMoreBar').style.display = 'none';
+      return;
+    }
+    const showIds = sortedIds.slice(0, _recItemsShown);
+    box.innerHTML = '<div class="empty">正在加载题目明细…</div>';
+    await ensureQsLoaded(showIds);
+    box.innerHTML = showIds.map((id) => {
+      const r = REC[id], q = Q_STORE[id];
+      const mark = r.r === 1 ? '✅' : (r.r === 0 ? '❌' : '👁');
+      const title = q ? esc((q.q || '').slice(0, 80)) + ((q.q || '').length > 80 ? '…' : '') : esc(id);
+      const ansTxt = q ? ('你的答案：' + (isAnswered(r.a) ? ansLetters(r.a) : '—') + ' · 正确答案：' + ansLetters(q.answer)) : '';
+      return '<div class="pill" style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px"><span>' + mark + ' ' + title +
+        (ansTxt ? '<br><small style="color:var(--muted)">' + esc(ansTxt) + '</small>' : '') +
+        '</span><span style="color:var(--muted);flex:none;font-size:12px">' + fmtTime(r.t) + '</span></div>';
+    }).join('');
+    $('recItemsMoreBar').style.display = sortedIds.length > showIds.length ? '' : 'none';
+    $('recItemsMore').textContent = '加载更多（还有 ' + (sortedIds.length - showIds.length) + ' 题）';
   }
 
   function renderScoring() {
@@ -1226,7 +1292,7 @@
     try { if (sb) await sb.auth.signOut(); } catch (_) {}
     SESSION = null;
     ACCESS = { logged_in: false, role: 'user', eb_active: false, hr_active: false };
-    REC = {}; HIST = []; MASTER = {}; WRONG = {}; FAV = {};
+    REC = {}; HIST = []; MASTER = {}; WRONG = {}; FAV = {}; DEL = emptyDel();
     showGate(reason || '已退出登录');
   }
 
@@ -1287,18 +1353,30 @@
 
     $('wKw').oninput = () => renderCollection('wrong');
     $('fKw').oninput = () => renderCollection('fav');
-    $('wClear').onclick = () => {
+    $('wClear').onclick = async () => {
       if (!confirm('确定清空错题本？')) return;
       const now = Date.now();
       Object.keys(WRONG).forEach((k) => { DEL.wrong[k] = now; });
-      WRONG = {}; scheduleSync(); renderCollection('wrong');
+      DEL.wrongClearAt = now;
+      WRONG = {};
+      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+      saveLocalState(); updateBadgesAndProgress(); renderCollection('wrong');
+      await syncPush();
     };
-    $('fClear').onclick = () => {
+    $('fClear').onclick = async () => {
       if (!confirm('确定清空收藏？')) return;
       const now = Date.now();
       Object.keys(FAV).forEach((k) => { DEL.fav[k] = now; });
-      FAV = {}; scheduleSync(); renderCollection('fav');
+      DEL.favClearAt = now;
+      FAV = {};
+      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+      saveLocalState(); updateBadgesAndProgress(); renderCollection('fav');
+      await syncPush();
     };
+    $('recHistToggle').onclick = () => { _histOpen = !_histOpen; _histShown = 20; renderRecord(); };
+    $('recHistMore').onclick = () => { _histShown += 20; renderRecord(); };
+    $('recItemsToggle').onclick = () => { _recItemsOpen = !_recItemsOpen; _recItemsShown = 20; renderRecord(); };
+    $('recItemsMore').onclick = () => { _recItemsShown += 20; renderRecord(); };
     $('recSyncNow').onclick = syncPush;
     $('recExport').onclick = () => {
       const data = { app: CFG.APP_NAME, subject: SUBJ, exportedAt: new Date().toISOString(), rec: REC, hist: HIST, master: MASTER, wrong: WRONG, fav: FAV };
@@ -1311,23 +1389,39 @@
       const f = $('recImportFile').files && $('recImportFile').files[0];
       if (!f) return;
       const fr = new FileReader();
-      fr.onload = () => {
+      fr.onload = async () => {
         try {
           const d = JSON.parse(fr.result);
+          // 显式导入备份时清除旧的清空水位线与对应条目墓碑，确保用户主动导入的历史能恢复
+          DEL.recClearAt = 0; DEL.histClearAt = 0; DEL.wrongClearAt = 0; DEL.favClearAt = 0;
+          if (d && d.rec) Object.keys(d.rec).forEach((k) => { delete DEL.rec[k]; });
+          if (d && d.wrong) Object.keys(d.wrong).forEach((k) => { delete DEL.wrong[k]; });
+          if (d && d.fav) Object.keys(d.fav).forEach((k) => { delete DEL.fav[k]; });
           mergePayload(d);
-          scheduleSync();
-          renderRecord();
-          alert('备份导入并合并完成！');
+          saveLocalState(); updateBadgesAndProgress(); renderRecord();
+          await syncPush();
+          alert('备份导入并已同步云端！');
         } catch (e) { alert('导入失败：' + e.message); }
       };
       fr.readAsText(f);
       $('recImportFile').value = '';
     };
-    $('recClear').onclick = () => {
-      if (!confirm('确定清空本科目全部练习记录与交卷历史？')) return;
-      const now = Date.now();
-      Object.keys(REC).forEach((k) => { DEL.rec[k] = now; });
-      REC = {}; HIST = []; scheduleSync(); renderRecord();
+    $('recClear').onclick = async () => {
+      if (!confirm('确定清空本科目全部练习记录与交卷历史？（将同时清空云端本科目记录）')) return;
+      const btn = $('recClear');
+      if (btn) btn.disabled = true;
+      try {
+        const now = Date.now();
+        Object.keys(REC).forEach((k) => { DEL.rec[k] = now; });
+        DEL.recClearAt = now;
+        DEL.histClearAt = now;
+        REC = {}; HIST = [];
+        if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+        saveLocalState(); updateBadgesAndProgress(); renderRecord();
+        await syncPush();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
 
     // 认证表单
