@@ -8,52 +8,89 @@
   <title>中级经济师备考系统 2026</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=20270101h">
+  <script>try{if(localStorage.getItem('eb_theme_v1')==='dark')document.documentElement.dataset.theme='dark';}catch(_){}</script>
+  <link rel="stylesheet" href="./styles.css?v=20270101i">
 </head>
 <body class="locked">
-  <!-- 登录 / 注册门禁 -->
+  <!-- 登录 / 注册门禁（商业双栏产品展示 + 登录表单） -->
   <div id="authGate">
-    <div class="gate-card">
-      <h1 style="margin:0 0 4px;font-size:20px">📚 中级经济师备考系统 2026</h1>
-      <p style="margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.6">双科题库云端托管（《经济基础知识》+《人力资源管理》）· 免费试刷前 2 章与 1 套真题，开通会员解锁全库与逐项解析。</p>
-      <div id="configWarn" class="pill warn" style="display:none;font-size:12px"></div>
-      <div class="gate-tabs" id="gateTabs">
-        <button id="tabLogin" class="on" type="button">账号密码登录</button>
-        <button id="tabSignup" type="button">注册新账号</button>
+    <div class="gate-shell">
+      <div class="gate-hero">
+        <span class="gh-pill">✨ 2026 官方新教材同步 · 云端商业版</span>
+        <h1>中级经济师备考系统 2026</h1>
+        <p class="gh-desc">专为中级经济师考生打造的智能刷题与模考平台，覆盖《经济基础知识》与《人力资源管理》双科全量题库，助你精准提分、一次通关。</p>
+        <div class="gh-metrics">
+          <div class="gh-m"><b>8,744</b><span>双科精校题库</span></div>
+          <div class="gh-m"><b>40 套</b><span>历年真实考卷</span></div>
+          <div class="gh-m"><b>100%</b><span>逐项选项分析</span></div>
+          <div class="gh-m"><b>2026</b><span>现行新法同步</span></div>
+        </div>
+        <ul class="gh-list">
+          <li>📖 <b>双科讲义 + 知识框架 + 易混对比</b>，按官方 2026 教材章节编排</li>
+          <li>🧠 <b>每题配备逐项分析与记忆要点</b>，错选原因一目了然</li>
+          <li>☁️ <b>多端云同步 + 错题专练 + 14 天趋势看板</b>，关闭网页不丢进度</li>
+          <li>🎁 <b>新账号免费试刷</b>：每科前 2 章全内容 + 最新 1 套真题 + 20 题体验模考</li>
+        </ul>
       </div>
-      <div id="formLogin">
-        <label>邮箱账号</label>
-        <input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com">
-        <label>密码</label>
-        <input id="loginPwd" type="password" autocomplete="current-password" placeholder="请输入密码">
-        <button class="gate-btn" id="btnLogin" type="button">登录</button>
-        <button class="gate-btn sec" id="btnGoForgot" type="button">忘记密码？通过邮箱重置</button>
+      <div class="gate-card">
+        <h2 style="margin:0 0 4px;font-size:19px">📚 登录 / 注册账号</h2>
+        <p style="margin:0 0 14px;color:var(--muted);font-size:12px;line-height:1.6">输入邮箱即可开始免费试刷，学习记录自动云端同步。</p>
+        <div id="configWarn" class="pill warn" style="display:none;font-size:12px"></div>
+        <div class="gate-tabs" id="gateTabs">
+          <button id="tabLogin" class="on" type="button">账号密码登录</button>
+          <button id="tabSignup" type="button">注册新账号</button>
+        </div>
+        <div id="formLogin">
+          <label>邮箱账号</label>
+          <input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com">
+          <label>密码</label>
+          <input id="loginPwd" type="password" autocomplete="current-password" placeholder="请输入密码">
+          <button class="gate-btn" id="btnLogin" type="button">立即登录</button>
+          <button class="gate-btn sec" id="btnGoForgot" type="button">忘记密码？通过邮箱重置</button>
+        </div>
+        <div id="formSignup" style="display:none">
+          <label>邮箱账号</label>
+          <input id="suEmail" type="email" autocomplete="username" placeholder="you@example.com">
+          <label>设置密码（至少 6 位）</label>
+          <input id="suPwd" type="password" autocomplete="new-password" placeholder="设置密码">
+          <label>确认密码</label>
+          <input id="suPwd2" type="password" autocomplete="new-password" placeholder="再次输入密码">
+          <button class="gate-btn" id="btnSignup" type="button">免费注册并开始试刷</button>
+        </div>
+        <div id="formForgot" style="display:none">
+          <label>注册邮箱</label>
+          <input id="fpEmail" type="email" autocomplete="username" placeholder="you@example.com">
+          <button class="gate-btn" id="btnSendReset" type="button">发送重置邮件</button>
+          <button class="gate-btn sec" id="btnBackLogin" type="button">返回登录</button>
+        </div>
+        <div id="formRecovery" style="display:none">
+          <p class="pill" style="font-size:12px">已验证重置链接，请设置新密码：</p>
+          <label>新密码（至少 6 位）</label>
+          <input id="recPwd" type="password" autocomplete="new-password" placeholder="设置新密码">
+          <label>确认新密码</label>
+          <input id="recPwd2" type="password" autocomplete="new-password" placeholder="再次输入新密码">
+          <button class="gate-btn" id="btnApplyRecovery" type="button">确认重置密码</button>
+        </div>
+        <div class="gate-msg" id="gateMsg"></div>
+        <p style="margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)">题库与学习进度由云端按账号严格隔离，支持最多 2 台设备自动同步。</p>
       </div>
-      <div id="formSignup" style="display:none">
-        <label>邮箱账号</label>
-        <input id="suEmail" type="email" autocomplete="username" placeholder="you@example.com">
-        <label>设置密码（至少 6 位）</label>
-        <input id="suPwd" type="password" autocomplete="new-password" placeholder="设置密码">
-        <label>确认密码</label>
-        <input id="suPwd2" type="password" autocomplete="new-password" placeholder="再次输入密码">
-        <button class="gate-btn" id="btnSignup" type="button">注册账号</button>
+    </div>
+  </div>
+
+  <!-- 备考目标设置弹窗 -->
+  <div id="goalModal" class="modal-mask hidden">
+    <div class="modal-card" style="max-width:400px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h2 style="margin:0">🎯 调整备考目标</h2>
+        <button class="btn" id="goalModalClose" type="button">✕ 关闭</button>
       </div>
-      <div id="formForgot" style="display:none">
-        <label>注册邮箱</label>
-        <input id="fpEmail" type="email" autocomplete="username" placeholder="you@example.com">
-        <button class="gate-btn" id="btnSendReset" type="button">发送重置邮件</button>
-        <button class="gate-btn sec" id="btnBackLogin" type="button">返回登录</button>
+      <div class="form-blk">
+        <label>目标考试日期</label>
+        <input id="goalExamDate" type="date">
+        <label>每日刷题目标（题 / 天）</label>
+        <input id="goalDailyTarget" type="number" min="5" max="300" step="5" value="30">
+        <button class="gate-btn" id="goalSaveBtn" type="button">保存设置</button>
       </div>
-      <div id="formRecovery" style="display:none">
-        <p class="pill" style="font-size:12px">已验证重置链接，请设置新密码：</p>
-        <label>新密码（至少 6 位）</label>
-        <input id="recPwd" type="password" autocomplete="new-password" placeholder="设置新密码">
-        <label>确认新密码</label>
-        <input id="recPwd2" type="password" autocomplete="new-password" placeholder="再次输入新密码">
-        <button class="gate-btn" id="btnApplyRecovery" type="button">确认重置密码</button>
-      </div>
-      <div class="gate-msg" id="gateMsg"></div>
-      <p style="margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)">题库与学习进度由云端按账号严格隔离，支持最多 2 台设备自动同步。</p>
     </div>
   </div>
 
@@ -117,7 +154,10 @@
             <h1 id="platformTitle">中级经济师备考系统 · 《经济基础知识》</h1>
             <p id="platformSub">2026 官方教材双科题库 · 含逐项解析 · 云端按账号同步</p>
           </div>
-          <button class="vip-pill free" id="topVipPill" type="button">🆓 免费试刷版 · 开通会员</button>
+          <div class="top-actions">
+            <button class="theme-btn" id="themeToggle" type="button" title="切换日间/夜间护眼模式">🌙 夜间</button>
+            <button class="vip-pill free" id="topVipPill" type="button">🆓 免费试刷版 · 开通会员</button>
+          </div>
         </div>
         <div class="subj-switch">
           <span class="sw-label">选择科目</span>
@@ -128,6 +168,24 @@
 
       <!-- 首页 -->
       <section class="view on" id="home">
+        <div class="hero-banner" id="homeHero">
+          <div class="hero-left">
+            <div class="hero-cd-line">
+              <span class="hero-tag">🗓️ 备考倒计时</span>
+              <span id="heroCountdown">距离考试还有 <b>—</b> 天</span>
+            </div>
+            <div class="hero-goal-row">
+              <span id="heroTodayTxt">今日已完成 <b>0 / 30</b> 题</span>
+              <span class="hero-dot">·</span>
+              <span id="heroStreakTxt">连续打卡 <b>0</b> 天</span>
+            </div>
+            <div class="hero-bar"><i id="heroGoalBar"></i></div>
+          </div>
+          <div class="hero-actions">
+            <button class="btn pri" id="heroResumeBtn" type="button">▶ 继续上次刷题</button>
+            <button class="btn" id="heroGoalBtn" type="button">✎ 调整目标</button>
+          </div>
+        </div>
         <div class="card">
           <h2 id="homeOverviewTitle">📊 备考总览</h2>
           <div class="rgrid" id="homeStatGrid"></div>
@@ -162,6 +220,11 @@
           <div class="bar">
             <select id="practicePart"></select>
             <select id="practiceCh"></select>
+            <div class="seg-mini" id="practiceStatusSeg" role="group" aria-label="作答状态筛选">
+              <button class="seg-btn on" data-st="all" type="button">全部</button>
+              <button class="seg-btn" data-st="todo" type="button">未做</button>
+              <button class="seg-btn" data-st="wrong" type="button">做错</button>
+            </div>
             <span class="stat" id="practiceStat"></span>
           </div>
           <div id="practiceBody"></div>
@@ -177,6 +240,11 @@
             <select id="simPart"><option value="">全部板块</option></select>
             <select id="simType"><option value="">全部题型</option><option value="s">单选</option><option value="m">多选</option></select>
             <select id="simTech"><option value="">全部出题技巧</option></select>
+            <div class="seg-mini" id="simStatusSeg" role="group" aria-label="作答状态筛选">
+              <button class="seg-btn on" data-st="all" type="button">全部</button>
+              <button class="seg-btn" data-st="todo" type="button">未做</button>
+              <button class="seg-btn" data-st="wrong" type="button">做错</button>
+            </div>
             <button class="btn" id="simReset" type="button">重置</button>
             <span class="stat" id="simStat"></span>
           </div>
@@ -201,13 +269,18 @@
             <span id="paperProgress" style="color:var(--sub);font-size:13px"></span>
           </div>
           <div id="papersMain" style="margin-top:14px"></div>
-          <div class="bar" style="margin-top:14px">
+          <div class="kbd-hint">快捷键：A–E / 1–5 选选项 · Enter 提交判分 · ← / → 切换上下题</div>
+          <div class="bar run-action-bar" style="margin-top:14px">
             <button class="btn" id="paperPrev" type="button">← 上一题</button>
+            <button class="btn sheet-toggle-btn" id="paperSheetBtn" type="button">📋 答题卡</button>
             <button class="btn" id="paperNext" type="button">下一题 →</button>
             <button class="btn pri" id="paperSubmit" style="margin-left:auto" type="button">✅ 交卷</button>
             <button class="btn" id="paperQuit" type="button">↩ 返回列表</button>
           </div>
-          <div class="exam-palette" id="paperPalette"></div>
+          <div class="palette-sheet" id="paperPaletteSheet">
+            <div class="sheet-head"><span>📋 真题答题卡</span><button class="btn" id="paperSheetClose" type="button">收起</button></div>
+            <div class="exam-palette" id="paperPalette"></div>
+          </div>
         </div>
         <div class="card" id="papersReport" style="display:none"></div>
       </section>
@@ -228,7 +301,7 @@
         <div class="card" id="examRun" style="display:none">
           <div class="exam-hud">
             <span id="examTitle" style="font-weight:700"></span>
-            <div style="display:flex;align-items:center;gap:10px">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <span class="exam-timer" id="examTimer">90:00</span>
               <span id="examProgress" style="font-size:13px;color:var(--sub)"></span>
               <button class="btn pri" id="examSubmitBtn" type="button">交卷</button>
@@ -236,9 +309,14 @@
             </div>
           </div>
           <div id="examMain" style="margin-top:14px"></div>
-          <div class="exam-palette" id="examPalette"></div>
-          <div class="bar" style="margin-top:14px;justify-content:space-between">
+          <div class="kbd-hint">快捷键：A–E / 1–5 选选项 · ← / → 切换上下题</div>
+          <div class="palette-sheet" id="examPaletteSheet">
+            <div class="sheet-head"><span>📋 模考答题卡</span><button class="btn" id="examSheetClose" type="button">收起</button></div>
+            <div class="exam-palette" id="examPalette"></div>
+          </div>
+          <div class="bar run-action-bar" style="margin-top:14px;justify-content:space-between">
             <button class="btn" id="examPrev" type="button">← 上一题</button>
+            <button class="btn sheet-toggle-btn" id="examSheetBtn" type="button">📋 答题卡</button>
             <button class="btn" id="examNext" type="button">下一题 →</button>
           </div>
         </div>
@@ -247,15 +325,33 @@
 
       <!-- 错题本 / 收藏 / 练习记录 -->
       <section class="view" id="wrong">
-        <div class="card">
+        <div class="card" id="wrongList">
           <h2>❌ 错题本</h2>
           <div class="bar">
             <input id="wKw" class="inp" placeholder="搜索题干关键词…" style="flex:1;min-width:160px">
+            <button class="btn pri" id="wDrillStart" type="button">🎯 错题专练</button>
             <button class="btn" id="wClear" type="button">清空错题本</button>
             <span class="stat" id="wrongStat"></span>
           </div>
           <div id="wrongBody"></div>
         </div>
+        <div class="card" id="wrongDrill" style="display:none">
+          <div class="exam-hud">
+            <span id="wdTitle" style="font-weight:700">🎯 错题专练</span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span id="wdProgress" style="font-size:13px;color:var(--sub)"></span>
+              <span id="wdCleared" class="pscore pass">已攻克 0 题</span>
+              <button class="btn" id="wdQuit" type="button">↩ 返回错题本</button>
+            </div>
+          </div>
+          <div id="wdMain" style="margin-top:14px"></div>
+          <div class="kbd-hint">快捷键：A–E / 1–5 选选项 · Enter 提交判分 · ← / → 切换上下题（答对自动移出错题本）</div>
+          <div class="bar run-action-bar" style="margin-top:14px;justify-content:space-between">
+            <button class="btn" id="wdPrev" type="button">← 上一题</button>
+            <button class="btn pri" id="wdNext" type="button">下一题 →</button>
+          </div>
+        </div>
+        <div class="card" id="wrongDrillReport" style="display:none"></div>
       </section>
 
       <section class="view" id="fav">
@@ -382,9 +478,22 @@
     </main>
   </div>
 
+  <!-- 手机端底部固定导航栏 -->
+  <nav class="mob-tabbar" id="mobTabbar" aria-label="快捷导航">
+    <button class="mtab active" data-view="home" type="button"><span>🏠</span><small>规划</small></button>
+    <button class="mtab" data-view="practice" type="button"><span>✍️</span><small>练习</small></button>
+    <button class="mtab" data-view="papers" type="button"><span>📜</span><small>真题</small></button>
+    <button class="mtab" data-view="wrong" type="button"><span>❌</span><small>错题</small><i class="mtab-badge" id="mobWrongBadge" style="display:none"></i></button>
+    <button class="mtab" data-view="record" type="button"><span>📈</span><small>记录</small></button>
+  </nav>
+
+  <!-- 轻提示 Toast 容器 & 返回顶部悬浮键 -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+  <button id="backToTop" class="back-top" type="button" aria-label="返回顶部" title="返回顶部">↑</button>
+
   <!-- 锁定官方 Supabase JS SDK v2 版本；本地脚本带版本号防 GitHub Pages / SW 缓存错配 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="./config.js?v=20270101h"></script>
-  <script src="./app.js?v=20270101h"></script>
+  <script src="./config.js?v=20270101i"></script>
+  <script src="./app.js?v=20270101i"></script>
 </body>
 </html>

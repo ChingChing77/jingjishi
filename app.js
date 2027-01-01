@@ -82,7 +82,61 @@
   let SIM_LIST = null;       // 当前科目可访问的模拟题列表
   let SIM_SHOWN = 60;
   let PRAC_SHOWN = 60;
+  let PRAC_STATUS = 'all', SIM_STATUS = 'all';
   let CURRENT_VIEW = 'home';
+
+  // ---------------- Toast 轻提示 / 深色主题 / 备考目标 ----------------
+  function showToast(msg, type) {
+    const stack = $('toastStack');
+    if (!stack || !msg) return;
+    const el = document.createElement('div');
+    el.className = 'toast-item' + (type ? (' ' + type) : '');
+    el.textContent = String(msg);
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity .22s';
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 240);
+    }, 2200);
+  }
+  window.showToast = showToast;
+
+  function applyTheme(mode) {
+    const dark = mode === 'dark';
+    if (dark) document.documentElement.dataset.theme = 'dark';
+    else delete document.documentElement.dataset.theme;
+    const btn = $('themeToggle');
+    if (btn) btn.textContent = dark ? '☀️ 日间' : '🌙 夜间';
+    try { localStorage.setItem('eb_theme_v1', dark ? 'dark' : 'light'); } catch (_) {}
+  }
+
+  function defaultExamDateStr() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const pickSat = (yr) => {
+      const d = new Date(yr, 10, 1);
+      const off = (6 - d.getDay() + 7) % 7;
+      d.setDate(1 + off);
+      return d;
+    };
+    let target = pickSat(y);
+    if (target.getTime() < now.getTime() - 86400000) target = pickSat(y + 1);
+    return target.getFullYear() + '-' + _p2(target.getMonth() + 1) + '-' + _p2(target.getDate());
+  }
+  function loadGoals() {
+    const def = { examDate: defaultExamDateStr(), dailyTarget: 30 };
+    try {
+      const raw = JSON.parse(localStorage.getItem('eb_goal_v1') || 'null');
+      if (raw && typeof raw === 'object') {
+        if (raw.examDate && /^\d{4}-\d{2}-\d{2}$/.test(raw.examDate)) def.examDate = raw.examDate;
+        if (+raw.dailyTarget >= 5 && +raw.dailyTarget <= 300) def.dailyTarget = Math.round(+raw.dailyTarget);
+      }
+    } catch (_) {}
+    return def;
+  }
+  function saveGoals(g) {
+    try { localStorage.setItem('eb_goal_v1', JSON.stringify(g)); } catch (_) {}
+  }
 
   // 用户进度状态（按 user_id × subject 隔离）
   function emptyDel() { return { rec: {}, wrong: {}, fav: {}, master: {}, recClearAt: 0, histClearAt: 0, wrongClearAt: 0, favClearAt: 0 }; }
@@ -613,7 +667,7 @@
     if (e.target.closest('.q-submit')) {
       if (card.dataset.done === '1') return;
       const checked = Array.from(card.querySelectorAll('input[type=checkbox]')).filter((c) => c.checked).map((c) => +c.dataset.i);
-      if (!checked.length) { alert('请至少选择一个选项'); return; }
+      if (!checked.length) { showToast('请至少选择一个选项', 'warn'); return; }
       const d = qScoreDetail(q, checked);
       if (!d.ok) setWrong(q.id, true);
       recPut(q.id, checked, d.ok ? 1 : 0, d.score);
@@ -669,6 +723,37 @@
     setB('wrongBadge', Object.keys(WRONG).length);
     setB('favBadge', Object.keys(FAV).length);
     setB('recordBadge', st.done);
+    const mw = $('mobWrongBadge');
+    if (mw) {
+      const wn = Object.keys(WRONG).length;
+      mw.textContent = wn > 99 ? '99+' : String(wn);
+      mw.style.display = wn ? '' : 'none';
+    }
+  }
+
+  function renderHomeHero(st) {
+    const g = loadGoals();
+    const parts = g.examDate.split('-');
+    const examTs = new Date(+parts[0], +parts[1] - 1, +parts[2]).getTime();
+    const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+    const daysLeft = Math.max(0, Math.ceil((examTs - today0.getTime()) / 86400000));
+    const cdEl = $('heroCountdown');
+    if (cdEl) {
+      cdEl.innerHTML = daysLeft > 0
+        ? ('距离 ' + esc(g.examDate) + ' 考试还有 <b>' + daysLeft + '</b> 天')
+        : ('已到达目标考试日（' + esc(g.examDate) + '），祝逢考必过！');
+    }
+    const todayEl = $('heroTodayTxt');
+    if (todayEl) {
+      const hit = st.today >= g.dailyTarget;
+      todayEl.innerHTML = '今日已完成 <b>' + st.today + ' / ' + g.dailyTarget + '</b> 题' + (hit ? ' <span style="color:var(--green);font-weight:700">🎉 已达标</span>' : '');
+    }
+    const stEl = $('heroStreakTxt');
+    if (stEl) stEl.innerHTML = '连续打卡 <b>' + st.streak + '</b> 天';
+    const bar = $('heroGoalBar');
+    if (bar) bar.style.width = Math.min(100, Math.round(st.today / Math.max(1, g.dailyTarget) * 100)) + '%';
+    const rb = $('heroResumeBtn');
+    if (rb) rb.textContent = Object.keys(REC).length ? '▶ 继续上次刷题' : '▶ 开始第 1 章试刷';
   }
 
   function renderHome() {
@@ -677,6 +762,7 @@
     if (pt) pt.textContent = '📊 ' + SCFG.partWord + '权重与题量';
     const active = hasVip(SUBJ);
     const st = recStats();
+    renderHomeHero(st);
     const covPct = st.totalMain ? Math.min(100, Math.round(st.mainDone / st.totalMain * 100)) : 0;
     const stats = [
       { v: COUNTS.chapters || CATALOG.length, k: '总章节数', cls: '' },
@@ -788,11 +874,20 @@
     body.innerHTML = '<div class="empty">正在从云端加载本章练习题…</div>';
     try {
       const qs = await fetchChapterCq(chNum);
-      const show = qs.slice(0, PRAC_SHOWN);
-      body.innerHTML = show.length ? show.map((q) => cardHtml(q, true, false)).join('') : '<div class="empty">本章暂无练习题</div>';
-      $('practiceStat').textContent = '本章共 ' + qs.length + ' 题';
-      moreBar.style.display = qs.length > show.length ? '' : 'none';
-      $('practiceMore').textContent = '加载更多（还有 ' + (qs.length - show.length) + ' 题）';
+      const filtered = qs.filter((q) => {
+        if (PRAC_STATUS === 'todo') return !REC[q.id];
+        if (PRAC_STATUS === 'wrong') return !!(WRONG[q.id] || (REC[q.id] && REC[q.id].r === 0));
+        return true;
+      });
+      const show = filtered.slice(0, PRAC_SHOWN);
+      body.innerHTML = show.length
+        ? show.map((q) => cardHtml(q, true, false)).join('')
+        : '<div class="empty">' + (PRAC_STATUS === 'todo' ? '🎉 本章题目已全部做完！' : (PRAC_STATUS === 'wrong' ? '👏 本章暂无错题！' : '本章暂无练习题')) + '</div>';
+      $('practiceStat').textContent = PRAC_STATUS === 'all'
+        ? ('本章共 ' + qs.length + ' 题')
+        : ('筛选 ' + filtered.length + ' / 共 ' + qs.length + ' 题');
+      moreBar.style.display = filtered.length > show.length ? '' : 'none';
+      $('practiceMore').textContent = '加载更多（还有 ' + (filtered.length - show.length) + ' 题）';
     } catch (e) {
       body.innerHTML = '<div class="empty">加载失败：' + esc(e.message || e) + '</div>';
     }
@@ -804,7 +899,14 @@
     try {
       const all = await fetchSimAll();
       const pid = $('simPart').value, tp = $('simType').value, tc = $('simTech').value;
-      const list = all.filter((q) => (!pid || q.part_id === pid) && (!tp || q.qtype === tp) && (!tc || q.tech === tc));
+      const list = all.filter((q) => {
+        if (pid && q.part_id !== pid) return false;
+        if (tp && q.qtype !== tp) return false;
+        if (tc && q.tech !== tc) return false;
+        if (SIM_STATUS === 'todo') return !REC[q.id];
+        if (SIM_STATUS === 'wrong') return !!(WRONG[q.id] || (REC[q.id] && REC[q.id].r === 0));
+        return true;
+      });
       const show = list.slice(0, SIM_SHOWN);
       const tip = !hasVip(SUBJ) ? '<p class="pill warn">当前为免费试刷版，仅展示第 1–2 章模拟题（共 ' + all.length + ' 题）；开通会员即可解锁全库 ' + (COUNTS.sim || '') + ' 道精编模拟题。<button class="btn pri" style="margin-left:8px" id="simUnlockBtn" type="button">立即解锁</button></p>' : '';
       body.innerHTML = tip + (show.length ? show.map((q) => cardHtml(q, true, false)).join('') : '<div class="empty">当前筛选条件下暂无题目</div>');
@@ -874,13 +976,13 @@
     $('papersMain').innerHTML = '<div class="empty">正在从云端加载试卷…</div>';
     try {
       const qs = await fetchPaperQs(meta.paper_id);
-      if (!qs.length) { alert('未能加载到题目，请确认会员权限或重试。'); renderPapersList(); return; }
+      if (!qs.length) { showToast('未能加载到题目，请确认会员权限或重试。', 'warn'); renderPapersList(); return; }
       const ua = qs.map((q) => (REC[q.id] && isAnswered(REC[q.id].a) ? REC[q.id].a : null));
       const done = qs.map((q) => !!(REC[q.id] && isAnswered(REC[q.id].a)));
       paperRun = { meta, qs, idx: 0, userAns: ua, done, submitted: false };
       renderPaperQuestion();
     } catch (e) {
-      alert('加载失败：' + (e.message || e));
+      showToast('加载失败：' + (e.message || e), 'err');
       renderPapersList();
     }
   }
@@ -919,7 +1021,13 @@
       else if (isAnswered(s.userAns[i])) st = ' done';
       return '<button class="pnum' + (i === s.idx ? ' cur' : '') + st + '" data-pidx="' + i + '" type="button">' + (i + 1) + '</button>';
     }).join('');
-    $('paperPalette').querySelectorAll('.pnum').forEach((b) => { b.onclick = () => { s.idx = +b.dataset.pidx; renderPaperQuestion(); }; });
+    $('paperPalette').querySelectorAll('.pnum').forEach((b) => {
+      b.onclick = () => {
+        s.idx = +b.dataset.pidx;
+        const sh = $('paperPaletteSheet'); if (sh) sh.classList.remove('open');
+        renderPaperQuestion();
+      };
+    });
     const jb = $('pJudgeBtn');
     if (jb) jb.onclick = () => {
       const d = qScoreDetail(q, s.userAns[s.idx]);
@@ -1016,7 +1124,7 @@
       } else {
         qs = shuffle(pool).slice(0, 20);
       }
-      if (!qs.length) { alert('当前可用题库为空，请先导入题库。'); return; }
+      if (!qs.length) { showToast('当前可用题库为空，请先导入题库。', 'warn'); return; }
       examState = {
         qs, idx: 0, userAns: new Array(qs.length).fill(null),
         dur, remaining: dur, endTime: Date.now() + dur * 1000,
@@ -1030,7 +1138,7 @@
       tickExamTimer();
       examState.timer = setInterval(tickExamTimer, 1000);
     } catch (e) {
-      alert('组卷失败：' + (e.message || e));
+      showToast('组卷失败：' + (e.message || e), 'err');
     } finally {
       $('examStart').disabled = false;
       $('examStart').textContent = '▶ 开始模考';
@@ -1048,7 +1156,7 @@
     hud.classList.toggle('danger', s.remaining <= 300);
     if (s.remaining <= 0) {
       clearInterval(s.timer);
-      alert('⏰ 时间到，系统已自动收卷！');
+      showToast('⏰ 时间到，系统已自动收卷！', 'warn');
       finalizeExam(true);
     }
   }
@@ -1066,7 +1174,13 @@
       '<div class="opts">' + opts + '</div>';
     $('examProgress').textContent = '已答 ' + s.userAns.filter(isAnswered).length + ' / ' + s.qs.length;
     $('examPalette').innerHTML = s.qs.map((_, i) => '<button class="pnum' + (i === s.idx ? ' cur' : '') + (isAnswered(s.userAns[i]) ? ' done' : '') + '" data-eidx="' + i + '" type="button">' + (i + 1) + '</button>').join('');
-    $('examPalette').querySelectorAll('.pnum').forEach((b) => { b.onclick = () => { s.idx = +b.dataset.eidx; renderExamQuestion(); }; });
+    $('examPalette').querySelectorAll('.pnum').forEach((b) => {
+      b.onclick = () => {
+        s.idx = +b.dataset.eidx;
+        const sh = $('examPaletteSheet'); if (sh) sh.classList.remove('open');
+        renderExamQuestion();
+      };
+    });
   }
 
   $('examMain').addEventListener('click', (e) => {
@@ -1126,9 +1240,17 @@
     });
   }
 
-  // ---------------- 错题本 / 收藏 / 记录 / 评分 / VIP / 运营后台 ----------------
+  // ---------------- 错题本 / 错题专练 / 收藏 / 记录 / 评分 / VIP / 运营后台 ----------------
+  let wrongDrill = null;
+
   async function renderCollection(which) {
     const isW = which === 'wrong';
+    if (isW) {
+      wrongDrill = null;
+      $('wrongList').style.display = 'block';
+      $('wrongDrill').style.display = 'none';
+      $('wrongDrillReport').style.display = 'none';
+    }
     const set = isW ? WRONG : FAV;
     const kw = ($(isW ? 'wKw' : 'fKw').value || '').trim();
     const ids = Object.keys(set).sort((a, b) => (set[b] || 0) - (set[a] || 0));
@@ -1144,6 +1266,94 @@
     $(isW ? 'wrongStat' : 'favStat').textContent = '共 ' + items.length + ' 条';
     body.innerHTML = items.length ? items.slice(0, 60).map((q) => cardHtml(q, true, true)).join('') : '<div class="empty">没有匹配的题目（或对应科目会员已过期）。</div>';
   }
+
+  async function startWrongDrill() {
+    const kw = ($('wKw').value || '').trim();
+    const ids = Object.keys(WRONG).sort((a, b) => (WRONG[b] || 0) - (WRONG[a] || 0));
+    if (!ids.length) { showToast('当前错题本为空，太棒了！', 'ok'); return; }
+    await ensureQsLoaded(ids);
+    const qs = ids.map((id) => Q_STORE[id]).filter((q) => q && (!kw || (q.q || '').includes(kw)));
+    if (!qs.length) { showToast('没有可练习的错题', 'warn'); return; }
+    wrongDrill = { qs, idx: 0, userAns: new Array(qs.length).fill(null), done: new Array(qs.length).fill(false), cleared: 0 };
+    $('wrongList').style.display = 'none';
+    $('wrongDrillReport').style.display = 'none';
+    $('wrongDrill').style.display = 'block';
+    renderWrongDrillQuestion();
+  }
+
+  function renderWrongDrillQuestion() {
+    const s = wrongDrill;
+    if (!s) return;
+    const q = s.qs[s.idx], isM = qIsMulti(q), ua = s.userAns[s.idx], done = s.done[s.idx];
+    $('wdProgress').textContent = '第 ' + (s.idx + 1) + ' / ' + s.qs.length + ' 题';
+    $('wdCleared').textContent = '已攻克 ' + s.cleared + ' 题';
+    const optsHtml = (q.options || []).map((o, i) => {
+      const sel = isM ? (Array.isArray(ua) && ua.includes(i)) : (ua === i);
+      let cls = 'eopt';
+      if (done) {
+        const ans = Array.isArray(q.answer) ? q.answer : [q.answer];
+        if (sel) cls += ' sel';
+        if (ans.includes(i)) cls += ' ok';
+        else if (sel) cls += ' no';
+        else cls += ' dim';
+      } else if (sel) cls += ' sel';
+      return '<div class="' + cls + '" data-i="' + i + '">' + esc(o) + '</div>';
+    }).join('');
+    const act = done
+      ? '<div class="qex show" style="margin-top:12px"><div style="margin-bottom:8px"><b>本题判分：</b>' + qScoreBadgeHtml(q, ua) + '</div>' + ansBadgeHtml(q.answer, q.options, isM) + fmtExplain(q.explain) + '</div>'
+      : '<div class="bar" style="margin-top:12px"><button class="btn pri" id="wdJudgeBtn" ' + (isAnswered(ua) ? '' : 'disabled') + ' type="button">提交判分（答对自动移出错题本）</button></div>';
+    $('wdMain').innerHTML =
+      '<div class="qmeta">' + (q.is_case ? '<span class="tag cs">案例分析题 · ' + (isM ? '多选' : '单选') + '</span>' : '<span class="tag tech">' + (isM ? '多选' : '单选') + '</span>') +
+      (q.kp ? '<span class="kp">' + esc(q.kp) + '</span>' : '') + '</div>' +
+      '<div class="qt">' + esc(q.q) + '</div>' +
+      '<div class="opts">' + optsHtml + '</div>' + act;
+    $('wdPrev').disabled = s.idx <= 0;
+    $('wdNext').textContent = (s.idx >= s.qs.length - 1) ? '🏁 查看专练总结' : '下一题 →';
+    const jb = $('wdJudgeBtn');
+    if (jb) jb.onclick = () => {
+      const d = qScoreDetail(q, s.userAns[s.idx]);
+      s.done[s.idx] = true;
+      recPut(q.id, s.userAns[s.idx], d.ok ? 1 : 0, d.score);
+      if (d.ok) {
+        s.cleared++;
+        setWrong(q.id, false);
+        showToast('✓ 答对了！已自动移出错题本', 'ok');
+      } else {
+        showToast('仍需巩固，请查看下方逐项解析', 'warn');
+      }
+      renderWrongDrillQuestion();
+    };
+  }
+
+  function finishWrongDrill() {
+    const s = wrongDrill;
+    if (!s) return;
+    $('wrongDrill').style.display = 'none';
+    $('wrongDrillReport').style.display = 'block';
+    const doneCnt = s.done.filter(Boolean).length;
+    $('wrongDrillReport').innerHTML =
+      '<h2>🎉 本轮错题专练完成</h2>' +
+      '<div class="rgrid">' +
+        '<div class="rstat p"><div class="v">' + doneCnt + '<small>/' + s.qs.length + '</small></div><div class="k">本轮练习题数</div></div>' +
+        '<div class="rstat g"><div class="v">' + s.cleared + '<small>题</small></div><div class="k">已攻克并移出错题本</div></div>' +
+        '<div class="rstat r"><div class="v">' + Object.keys(WRONG).length + '<small>题</small></div><div class="k">错题本剩余</div></div>' +
+      '</div>' +
+      '<div class="bar"><button class="btn pri" id="wdBackList" type="button">↩ 返回错题本</button></div>';
+    $('wdBackList').onclick = () => renderCollection('wrong');
+    wrongDrill = null;
+  }
+
+  $('wdMain').addEventListener('click', (e) => {
+    const o = e.target.closest('.eopt');
+    if (!o || !wrongDrill || wrongDrill.done[wrongDrill.idx]) return;
+    const i = +o.dataset.i, q = wrongDrill.qs[wrongDrill.idx], isM = qIsMulti(q);
+    if (isM) {
+      let arr = Array.isArray(wrongDrill.userAns[wrongDrill.idx]) ? wrongDrill.userAns[wrongDrill.idx].slice() : [];
+      arr = arr.includes(i) ? arr.filter((x) => x !== i) : arr.concat(i);
+      wrongDrill.userAns[wrongDrill.idx] = arr;
+    } else wrongDrill.userAns[wrongDrill.idx] = i;
+    renderWrongDrillQuestion();
+  });
 
   function histPassLine(h) { return Math.ceil((+h.max || 140) * 0.6); }
   function histIsPass(h) { return typeof h.pass === 'boolean' ? h.pass : ((+h.score || 0) >= histPassLine(h)); }
@@ -1169,7 +1379,7 @@
 
   async function jumpToPaper(paperId) {
     const meta = PAPERS.find((p) => p.paper_id === +paperId);
-    if (!meta) { alert('未找到对应的历年真题套卷'); return; }
+    if (!meta) { showToast('未找到对应的历年真题套卷', 'warn'); return; }
     if (!meta.is_free && !hasVip(SUBJ)) {
       openVipModal('「' + meta.title + '」为会员专享试卷，开通会员后即可回到原卷查看与重做。');
       return;
@@ -1404,7 +1614,7 @@
     }
     if (q.pool === 'paper') {
       const meta = PAPERS.find((p) => p.paper_id === q.paper_id);
-      if (!meta) { alert('未找到对应的历年真题套卷'); return; }
+      if (!meta) { showToast('未找到对应的历年真题套卷', 'warn'); return; }
       if (!meta.is_free && !hasVip(SUBJ)) {
         openVipModal('「' + meta.title + '」为会员专享试卷，开通会员后可回到原题继续练习。');
         return;
@@ -1428,7 +1638,10 @@
       CURRENT_VIEW = 'practice';
       document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'practice'));
       document.querySelectorAll('.navbtn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'practice'));
+      document.querySelectorAll('#mobTabbar .mtab').forEach((b) => b.classList.toggle('active', b.dataset.view === 'practice'));
       closeSidebar();
+      PRAC_STATUS = 'all';
+      document.querySelectorAll('#practiceStatusSeg .seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.st === 'all'));
       if (q.part_id) $('practicePart').value = q.part_id;
       fillPracticeChapters();
       if (q.ch_num) $('practiceCh').value = String(q.ch_num);
@@ -1443,7 +1656,10 @@
       CURRENT_VIEW = 'sim';
       document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'sim'));
       document.querySelectorAll('.navbtn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'sim'));
+      document.querySelectorAll('#mobTabbar .mtab').forEach((b) => b.classList.toggle('active', b.dataset.view === 'sim'));
       closeSidebar();
+      SIM_STATUS = 'all';
+      document.querySelectorAll('#simStatusSeg .seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.st === 'all'));
       $('simPart').value = ''; $('simType').value = ''; $('simTech').value = '';
       const all = await fetchSimAll();
       const idx = all.findIndex((x) => x.id === qid);
@@ -1601,6 +1817,7 @@
     CURRENT_VIEW = v;
     document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === v));
     document.querySelectorAll('.navbtn').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+    document.querySelectorAll('#mobTabbar .mtab').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
     closeSidebar();
     renderCurrentView();
   }
@@ -1672,6 +1889,83 @@
     $('hamb').onclick = () => { $('sidebar').classList.add('open'); $('sbOverlay').classList.add('show'); };
     $('sbOverlay').onclick = closeSidebar;
     document.querySelectorAll('.navbtn').forEach((b) => { b.onclick = () => showView(b.dataset.view); });
+    document.querySelectorAll('#mobTabbar .mtab').forEach((b) => { b.onclick = () => showView(b.dataset.view); });
+
+    // 深色护眼模式切换
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+    $('themeToggle').onclick = () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      showToast(next === 'dark' ? '🌙 已开启夜间护眼模式' : '☀️ 已切换为日间模式', 'ok');
+    };
+
+    // 首页倒计时目标弹窗 & 继续上次刷题
+    $('heroGoalBtn').onclick = () => {
+      const g = loadGoals();
+      $('goalExamDate').value = g.examDate;
+      $('goalDailyTarget').value = String(g.dailyTarget);
+      $('goalModal').classList.remove('hidden');
+    };
+    $('goalModalClose').onclick = () => $('goalModal').classList.add('hidden');
+    $('goalSaveBtn').onclick = () => {
+      const dt = ($('goalExamDate').value || '').trim();
+      const target = Math.max(5, Math.min(300, Math.round(+$('goalDailyTarget').value || 30)));
+      const g = { examDate: /^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : defaultExamDateStr(), dailyTarget: target };
+      saveGoals(g);
+      $('goalModal').classList.add('hidden');
+      renderHomeHero(recStats());
+      showToast('备考目标已保存 ✓', 'ok');
+    };
+    $('heroResumeBtn').onclick = async () => {
+      const ks = Object.keys(REC);
+      if (!ks.length) { showView('practice'); return; }
+      ks.sort((a, b) => ((REC[b] && REC[b].t) || 0) - ((REC[a] && REC[a].t) || 0));
+      await jumpToQ(ks[0]);
+    };
+
+    // 章节练习 & 模拟题状态筛选（全部 / 未做 / 做错）
+    document.querySelectorAll('#practiceStatusSeg .seg-btn').forEach((b) => {
+      b.onclick = () => {
+        PRAC_STATUS = b.dataset.st || 'all';
+        PRAC_SHOWN = 60;
+        document.querySelectorAll('#practiceStatusSeg .seg-btn').forEach((x) => x.classList.toggle('on', x === b));
+        renderPractice();
+      };
+    });
+    document.querySelectorAll('#simStatusSeg .seg-btn').forEach((b) => {
+      b.onclick = () => {
+        SIM_STATUS = b.dataset.st || 'all';
+        SIM_SHOWN = 60;
+        document.querySelectorAll('#simStatusSeg .seg-btn').forEach((x) => x.classList.toggle('on', x === b));
+        renderSim();
+      };
+    });
+
+    // 手机端答题卡弹出抽屉
+    $('paperSheetBtn').onclick = () => $('paperPaletteSheet').classList.toggle('open');
+    $('paperSheetClose').onclick = () => $('paperPaletteSheet').classList.remove('open');
+    $('examSheetBtn').onclick = () => $('examPaletteSheet').classList.toggle('open');
+    $('examSheetClose').onclick = () => $('examPaletteSheet').classList.remove('open');
+
+    // 错题专练按钮
+    $('wDrillStart').onclick = startWrongDrill;
+    $('wdQuit').onclick = () => renderCollection('wrong');
+    $('wdPrev').onclick = () => { if (wrongDrill && wrongDrill.idx > 0) { wrongDrill.idx--; renderWrongDrillQuestion(); } };
+    $('wdNext').onclick = () => {
+      if (!wrongDrill) return;
+      if (wrongDrill.idx < wrongDrill.qs.length - 1) { wrongDrill.idx++; renderWrongDrillQuestion(); }
+      else finishWrongDrill();
+    };
+
+    // 返回顶部悬浮按钮
+    const bt = $('backToTop');
+    if (bt) {
+      window.addEventListener('scroll', () => {
+        const y = window.scrollY || document.documentElement.scrollTop || 0;
+        bt.classList.toggle('show', y > 360);
+      }, { passive: true });
+      bt.onclick = () => { if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    }
     document.querySelectorAll('.subj-btn').forEach((b) => {
       b.onclick = () => {
         const t = b.dataset.subject;
@@ -1693,7 +1987,12 @@
     $('practiceMore').onclick = () => { PRAC_SHOWN += 60; renderPractice(); };
 
     ['simPart', 'simType', 'simTech'].forEach((id) => { $(id).onchange = () => { SIM_SHOWN = 60; renderSim(); }; });
-    $('simReset').onclick = () => { $('simPart').value = ''; $('simType').value = ''; $('simTech').value = ''; SIM_SHOWN = 60; renderSim(); };
+    $('simReset').onclick = () => {
+      $('simPart').value = ''; $('simType').value = ''; $('simTech').value = '';
+      SIM_STATUS = 'all';
+      document.querySelectorAll('#simStatusSeg .seg-btn').forEach((x) => x.classList.toggle('on', x.dataset.st === 'all'));
+      SIM_SHOWN = 60; renderSim();
+    };
     $('simMore').onclick = () => { SIM_SHOWN += 60; renderSim(); };
 
     $('paperPrev').onclick = () => { if (paperRun && paperRun.idx > 0) { paperRun.idx--; renderPaperQuestion(); } };
@@ -1751,12 +2050,13 @@
     $('recHistMore').onclick = () => { _histShown += 20; renderRecord(); };
     $('recItemsToggle').onclick = () => { _recItemsOpen = !_recItemsOpen; _recItemsShown = 20; renderRecord(); };
     $('recItemsMore').onclick = () => { _recItemsShown += 20; renderRecord(); };
-    $('recSyncNow').onclick = syncPush;
+    $('recSyncNow').onclick = async () => { await syncPush(); showToast('已同步到云端 ✓', 'ok'); };
     $('recExport').onclick = () => {
       const data = { app: CFG.APP_NAME, subject: SUBJ, exportedAt: new Date().toISOString(), rec: REC, hist: HIST, master: MASTER, wrong: WRONG, fav: FAV };
       const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
       const a = document.createElement('a'); a.href = url; a.download = '备考备份_' + SUBJ + '_' + fmtDate(Date.now()) + '.json';
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 100);
+      showToast('备份 JSON 已导出 ✓', 'ok');
     };
     $('recImportBtn').onclick = () => $('recImportFile').click();
     $('recImportFile').onchange = () => {
@@ -1774,8 +2074,8 @@
           mergePayload(d);
           saveLocalState(); updateBadgesAndProgress(); renderRecord();
           await syncPush();
-          alert('备份导入并已同步云端！');
-        } catch (e) { alert('导入失败：' + e.message); }
+          showToast('备份导入并已同步云端 ✓', 'ok');
+        } catch (e) { showToast('导入失败：' + e.message, 'err'); }
       };
       fr.readAsText(f);
       $('recImportFile').value = '';
@@ -1884,16 +2184,41 @@
         .then(() => { $('admMsg').textContent = '已复制到剪贴板 ✓'; });
     };
 
-    // 键盘 ← / → 翻题
+    // 键盘快捷键：← / → 翻题、A-E / 1-5 选选项、Enter 提交判分
     document.addEventListener('keydown', (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const key = e.key;
+      const optIdx = { a: 0, b: 1, c: 2, d: 3, e: 4, '1': 0, '2': 1, '3': 2, '4': 3, '5': 4 }[key.toLowerCase()];
+
       if (CURRENT_VIEW === 'exam' && examState && !examState.submitted) {
-        e.preventDefault(); $(e.key === 'ArrowLeft' ? 'examPrev' : 'examNext').click();
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+          e.preventDefault(); $(key === 'ArrowLeft' ? 'examPrev' : 'examNext').click();
+        } else if (optIdx !== undefined) {
+          const el = $('examMain').querySelector('.eopt[data-i="' + optIdx + '"]');
+          if (el) { e.preventDefault(); el.click(); }
+        }
       } else if (CURRENT_VIEW === 'papers' && paperRun && !paperRun.submitted) {
-        e.preventDefault(); $(e.key === 'ArrowLeft' ? 'paperPrev' : 'paperNext').click();
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+          e.preventDefault(); $(key === 'ArrowLeft' ? 'paperPrev' : 'paperNext').click();
+        } else if (optIdx !== undefined && !paperRun.done[paperRun.idx]) {
+          const el = $('papersMain').querySelector('.eopt[data-i="' + optIdx + '"]');
+          if (el) { e.preventDefault(); el.click(); }
+        } else if (key === 'Enter' && !paperRun.done[paperRun.idx]) {
+          const jb = $('pJudgeBtn');
+          if (jb && !jb.disabled) { e.preventDefault(); jb.click(); }
+        }
+      } else if (CURRENT_VIEW === 'wrong' && wrongDrill) {
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+          e.preventDefault(); $(key === 'ArrowLeft' ? 'wdPrev' : 'wdNext').click();
+        } else if (optIdx !== undefined && !wrongDrill.done[wrongDrill.idx]) {
+          const el = $('wdMain').querySelector('.eopt[data-i="' + optIdx + '"]');
+          if (el) { e.preventDefault(); el.click(); }
+        } else if (key === 'Enter' && !wrongDrill.done[wrongDrill.idx]) {
+          const jb = $('wdJudgeBtn');
+          if (jb && !jb.disabled) { e.preventDefault(); jb.click(); }
+        }
       }
     });
 
