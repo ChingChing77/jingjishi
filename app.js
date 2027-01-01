@@ -569,6 +569,7 @@
             : '<button class="cbtn q-reveal" data-id="' + id + '" type="button">👁 看答案</button>') +
       '<button class="cbtn fav' + (FAV[id] ? ' on' : '') + '" data-favid="' + id + '" type="button">' + (FAV[id] ? '★ 已收藏' : '☆ 收藏') + '</button>' +
       '<button class="cbtn wrong' + (WRONG[id] ? ' on' : '') + '" data-wrid="' + id + '" type="button">' + (WRONG[id] ? '✗ 已记错' : '○ 记错题') + '</button>' +
+      (reveal ? '<button class="cbtn q-jump" data-jumpid="' + id + '" type="button">↩ 回到原题</button>' : '') +
       '</div>';
     return '<div class="q' + (rec ? (' hasrec' + (rec.r === 0 ? ' recno' : '')) : '') + '" data-qid="' + id + '" data-done="' + (done ? '1' : '') + '">' +
       '<div class="qmeta">' + tags.join('') + '</div><div class="qt">' + esc(q.q) + '</div>' +
@@ -584,6 +585,8 @@
 
   // 全局卡片点击委托
   document.addEventListener('click', (e) => {
+    const jmpB = e.target.closest('[data-jumpid]');
+    if (jmpB) { void jumpToQ(jmpB.dataset.jumpid); return; }
     const favB = e.target.closest('[data-favid]');
     if (favB) { setFav(favB.dataset.favid, !FAV[favB.dataset.favid]); return; }
     const wrB = e.target.closest('[data-wrid]');
@@ -698,6 +701,7 @@
     part.chapters.forEach((c) => {
       const ch = document.createElement('div');
       ch.className = 'ch';
+      ch.dataset.ch = String(c.ch_num);
       const badge = c.unlocked
         ? (c.is_free && !hasVip(SUBJ) ? '<span class="badge-free">免费试学</span>' : '')
         : '<span class="badge-lock">🔒 会员专享</span>';
@@ -1148,7 +1152,101 @@
     }
   }
 
+  const POOL_LABEL = { cq: '章节练习', sim: '真题模拟', quiz: '章节自测', paper: '历年真题' };
+
+  function flashScrollToQ(qid) {
+    setTimeout(() => {
+      const el = document.querySelector('.q[data-qid="' + qid + '"]');
+      if (el) {
+        if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('flash');
+        setTimeout(() => el.classList.remove('flash'), 1800);
+      }
+    }, 60);
+  }
+
+  async function jumpToQ(qid) {
+    if (!qid) return;
+    await ensureQsLoaded([qid]);
+    const q = Q_STORE[qid];
+    if (!q) {
+      openVipModal('该题目可能属于会员专享内容或已被移除，开通会员后即可查看原题。');
+      return;
+    }
+    if (q.pool === 'paper') {
+      const meta = PAPERS.find((p) => p.paper_id === q.paper_id);
+      if (!meta) { alert('未找到对应的历年真题套卷'); return; }
+      if (!meta.is_free && !hasVip(SUBJ)) {
+        openVipModal('「' + meta.title + '」为会员专享试卷，开通会员后可回到原题继续练习。');
+        return;
+      }
+      showView('papers');
+      await openPaper(meta);
+      if (paperRun && paperRun.qs.length) {
+        const idx = paperRun.qs.findIndex((x) => x.id === qid);
+        paperRun.idx = idx >= 0 ? idx : 0;
+        renderPaperQuestion();
+        if (window.scrollTo) window.scrollTo(0, 0);
+      }
+      return;
+    }
+    if (q.pool === 'cq') {
+      const chMeta = CATALOG.find((c) => c.ch_num === q.ch_num);
+      if (chMeta && !chMeta.unlocked) {
+        openVipModal('「第 ' + chMeta.ch_num + ' 章 ' + chMeta.title + '」为会员专享章节。');
+        return;
+      }
+      CURRENT_VIEW = 'practice';
+      document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'practice'));
+      document.querySelectorAll('.navbtn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'practice'));
+      closeSidebar();
+      if (q.part_id) $('practicePart').value = q.part_id;
+      fillPracticeChapters();
+      if (q.ch_num) $('practiceCh').value = String(q.ch_num);
+      const qs = await fetchChapterCq(q.ch_num);
+      const idx = qs.findIndex((x) => x.id === qid);
+      PRAC_SHOWN = Math.max(60, idx >= 0 ? idx + 20 : 60);
+      await renderPractice();
+      flashScrollToQ(qid);
+      return;
+    }
+    if (q.pool === 'sim') {
+      CURRENT_VIEW = 'sim';
+      document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'sim'));
+      document.querySelectorAll('.navbtn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'sim'));
+      closeSidebar();
+      $('simPart').value = ''; $('simType').value = ''; $('simTech').value = '';
+      const all = await fetchSimAll();
+      const idx = all.findIndex((x) => x.id === qid);
+      SIM_SHOWN = Math.max(60, idx >= 0 ? idx + 20 : 60);
+      await renderSim();
+      flashScrollToQ(qid);
+      return;
+    }
+    if (q.pool === 'quiz') {
+      const chMeta = CATALOG.find((c) => c.ch_num === q.ch_num);
+      if (chMeta && !chMeta.unlocked) {
+        openVipModal('「第 ' + chMeta.ch_num + ' 章 ' + chMeta.title + '」为会员专享讲义。');
+        return;
+      }
+      CURRENT_VIEW = 'learn';
+      document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('on', s.id === 'learn'));
+      document.querySelectorAll('.navbtn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'learn'));
+      closeSidebar();
+      if (q.part_id) $('learnPart').value = q.part_id;
+      renderLearn();
+      const chEl = document.querySelector('#learnBody .ch[data-ch="' + q.ch_num + '"]');
+      if (chEl && !chEl.classList.contains('open')) {
+        await chEl.querySelector('.chh').onclick();
+      }
+      flashScrollToQ(qid);
+    }
+  }
+  window.jumpToQ = jumpToQ;
+
+  let _recItemsGen = 0;
   async function renderRecItemsList(sortedIds) {
+    const gen = ++_recItemsGen;
     const box = $('recItemsList');
     if (!sortedIds.length) {
       box.innerHTML = '<div class="empty">暂无练习记录</div>';
@@ -1158,14 +1256,47 @@
     const showIds = sortedIds.slice(0, _recItemsShown);
     box.innerHTML = '<div class="empty">正在加载题目明细…</div>';
     await ensureQsLoaded(showIds);
-    box.innerHTML = showIds.map((id) => {
+    if (gen !== _recItemsGen) return;
+    const validIds = showIds.filter((id) => !!REC[id]);
+    if (!validIds.length) {
+      box.innerHTML = '<div class="empty">暂无练习记录</div>';
+      $('recItemsMoreBar').style.display = 'none';
+      return;
+    }
+    box.innerHTML = validIds.map((id) => {
       const r = REC[id], q = Q_STORE[id];
-      const mark = r.r === 1 ? '✅' : (r.r === 0 ? '❌' : '👁');
-      const title = q ? esc((q.q || '').slice(0, 80)) + ((q.q || '').length > 80 ? '…' : '') : esc(id);
-      const ansTxt = q ? ('你的答案：' + (isAnswered(r.a) ? ansLetters(r.a) : '—') + ' · 正确答案：' + ansLetters(q.answer)) : '';
-      return '<div class="pill" style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px"><span>' + mark + ' ' + title +
-        (ansTxt ? '<br><small style="color:var(--muted)">' + esc(ansTxt) + '</small>' : '') +
-        '</span><span style="color:var(--muted);flex:none;font-size:12px">' + fmtTime(r.t) + '</span></div>';
+      const tagCls = r.r === 1 ? 'ok' : (r.r === 0 ? 'no' : 'rv');
+      const mk = r.r === 1 ? '✓' : (r.r === 0 ? '✗' : '👁');
+      const title = q ? esc((q.q || '').slice(0, 110)) + ((q.q || '').length > 110 ? '…' : '') : esc(id);
+      let locTxt = '';
+      if (q) {
+        if (q.pool === 'paper') {
+          const pm = PAPERS.find((p) => p.paper_id === q.paper_id);
+          locTxt = '历年真题' + (pm ? ' · ' + esc(pm.title) : '') + (q.paper_no ? ' · 第' + q.paper_no + '题' : '');
+        } else {
+          const part = PARTS.find((p) => p.partId === q.part_id);
+          locTxt = (POOL_LABEL[q.pool] || '') + (part ? ' · ' + esc(part.partName) : '') + (q.ch_num ? ' · 第' + q.ch_num + '章' : '');
+        }
+      }
+      const yours = isAnswered(r.a) ? ansLetters(r.a) : '—';
+      const right = q ? ansLetters(q.answer) : '—';
+      const scHtml = (q && typeof r.sc === 'number')
+        ? ('<span>得分 <b>' + r.sc + ' / ' + qFullScore(q) + ' 分</b>' + (r.sc > 0 && r.r === 0 ? '（少选）' : '') + '</span>')
+        : '';
+      return '<div class="recrow ' + tagCls + '">' +
+        '<span class="rmk">' + mk + '</span>' +
+        '<div class="rmain">' +
+          '<div class="rq-stem">' + title + '</div>' +
+          '<div class="rmeta">' +
+            (locTxt ? '<span>' + locTxt + '</span>' : '') +
+            '<span>你的答案 <b class="ansmini' + (r.r === 1 ? '' : ' no') + '">' + yours + '</b></span>' +
+            '<span>正确答案 <b class="ansmini">' + right + '</b></span>' +
+            scHtml +
+            '<span>' + fmtTime(r.t) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<span class="rgo"><button class="cbtn" data-jumpid="' + esc(id) + '" type="button">↩ 回到原题</button></span>' +
+      '</div>';
     }).join('');
     $('recItemsMoreBar').style.display = sortedIds.length > showIds.length ? '' : 'none';
     $('recItemsMore').textContent = '加载更多（还有 ' + (sortedIds.length - showIds.length) + ' 题）';
