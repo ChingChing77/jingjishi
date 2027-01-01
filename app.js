@@ -652,14 +652,13 @@
   }
 
   function updateBadgesAndProgress() {
-    const doneCnt = Object.keys(REC).length;
+    const st = recStats();
     const masterCnt = Object.keys(MASTER).filter((k) => MASTER[k]).length;
     const chTotal = CATALOG.length || SCFG.chapterCount;
     $('progBar').style.width = (chTotal ? Math.min(100, masterCnt / chTotal * 100) : 0) + '%';
     $('progTxt').textContent = '已掌握 ' + masterCnt + ' / ' + chTotal + ' 章';
-    const qTotal = (COUNTS.cq || 0) + (COUNTS.sim || 0) + (COUNTS.quiz || 0);
-    $('doneBar').style.width = (qTotal ? Math.min(100, doneCnt / qTotal * 100) : 0) + '%';
-    $('doneTxt').textContent = '已练习 ' + doneCnt + ' / ' + (qTotal || '—') + ' 题';
+    $('doneBar').style.width = (st.totalMain ? Math.min(100, st.mainDone / st.totalMain * 100) : 0) + '%';
+    $('doneTxt').textContent = '已练习 ' + st.mainDone + ' / ' + (st.totalMain || '—') + ' 题';
 
     const setB = (id, n) => {
       const el = $(id);
@@ -669,28 +668,47 @@
     };
     setB('wrongBadge', Object.keys(WRONG).length);
     setB('favBadge', Object.keys(FAV).length);
-    setB('recordBadge', doneCnt);
+    setB('recordBadge', st.done);
   }
 
   function renderHome() {
     $('homeOverviewTitle').textContent = '📊 ' + SCFG.name + ' · 备考总览';
+    const pt = $('homePartsTitle');
+    if (pt) pt.textContent = '📊 ' + SCFG.partWord + '权重与题量';
     const active = hasVip(SUBJ);
+    const st = recStats();
+    const covPct = st.totalMain ? Math.min(100, Math.round(st.mainDone / st.totalMain * 100)) : 0;
     const stats = [
-      [COUNTS.chapters || CATALOG.length, '总章节数'],
-      [COUNTS.cq || 0, '章节练习题'],
-      [COUNTS.sim || 0, '精编模拟题'],
-      [COUNTS.papers || PAPERS.length, '历年真题卷'],
-      [active ? '全库解锁' : ('免费 ' + (COUNTS.free_q || 0) + ' 题'), active ? '当前权限' : '试刷题量']
+      { v: COUNTS.chapters || CATALOG.length, k: '总章节数', cls: '' },
+      { v: COUNTS.cq || 0, k: '章节练习题', cls: '' },
+      { v: COUNTS.sim || 0, k: '精编模拟题', cls: '' },
+      { v: COUNTS.papers || PAPERS.length, k: '历年真题卷', cls: '' },
+      { v: st.mainDone + '<small>/' + (st.totalMain || '—') + '</small>', k: '已练习（覆盖率 ' + covPct + '%）', cls: ' g' },
+      { v: active ? '全库解锁' : ('免费 ' + (COUNTS.free_q || 0) + ' 题'), k: active ? '当前权限' : '试刷题量', cls: active ? ' p' : '' }
     ];
-    $('homeStatGrid').innerHTML = stats.map((s) => '<div class="rstat"><div class="v">' + s[0] + '</div><div class="k">' + s[1] + '</div></div>').join('');
+    $('homeStatGrid').innerHTML = stats.map((s) => '<div class="rstat' + s.cls + '"><div class="v">' + s.v + '</div><div class="k">' + s.k + '</div></div>').join('');
+
+    const { stats: partStats, missingSim } = computePartStats();
+    const byCq = (COUNTS && COUNTS.by_part_cq) || {};
+    const bySim = (COUNTS && COUNTS.by_part_sim) || {};
     $('homePartsGrid').innerHTML = PARTS.map((p) => {
+      const o = partStats[p.partId] || { t: 0, d: 0, ok: 0, no: 0 };
+      const cqN = +byCq[p.partId] || 0;
+      const simN = +bySim[p.partId] || 0;
+      const pct = o.t ? Math.min(100, Math.round(o.d / o.t * 100)) : 0;
       const freeN = p.chapters.filter((c) => c.unlocked).length;
-      return '<div class="hc" data-go-part="' + p.partId + '"><div class="n">' + p.chapters.length + ' 章</div>' +
-        '<div class="l"><b>' + esc(p.partName) + '</b><br>已解锁 ' + freeN + ' / ' + p.chapters.length + ' 章</div></div>';
+      const unlockTxt = !active ? (' · 已解锁 ' + freeN + '/' + p.chapters.length + ' 章') : '';
+      return '<div class="hc" data-go-part="' + p.partId + '">' +
+        '<div class="n">' + p.chapters.length + '章</div>' +
+        '<div class="hc-title">' + esc(p.partName) + '</div>' +
+        '<div class="hc-sub">章节练习题 ' + cqN + ' 题 · 真题模拟 ' + simN + ' 题' + unlockTxt + '</div>' +
+        '<div class="hc-done">✅ 已练习 ' + o.d + ' / ' + (o.t || '—') + ' 题（' + pct + '%）</div>' +
+      '</div>';
     }).join('');
     $('homePartsGrid').querySelectorAll('[data-go-part]').forEach((el) => {
       el.onclick = () => { $('learnPart').value = el.dataset.goPart; showView('learn'); };
     });
+    ensureSimPartIds(missingSim, () => { if (CURRENT_VIEW === 'home') renderHome(); });
   }
 
   function renderLearn() {
@@ -1207,13 +1225,7 @@
     return { done, ok, no, rate, today, streak, mainDone, paperDone, totalMain };
   }
 
-  function renderPartProgress() {
-    const box = $('recPartProg');
-    if (!box) return;
-    if (!PARTS.length) {
-      box.innerHTML = '<div class="empty">暂无板块数据</div>';
-      return;
-    }
+  function computePartStats() {
     const byPart = (COUNTS && COUNTS.by_part) || {};
     const chToPart = {};
     CATALOG.forEach((c) => { chToPart[c.ch_num] = c.part_id; });
@@ -1227,7 +1239,7 @@
       const meta = parseQidMeta(k);
       const pool = q ? q.pool : meta.pool;
       if (pool === 'paper') continue;
-      let pid = (q && q.part_id) || SIM_PART_MAP[k] || (meta.ch ? chToPart[meta.ch] : '');
+      const pid = (q && q.part_id) || SIM_PART_MAP[k] || (meta.ch ? chToPart[meta.ch] : '');
       if (!pid && pool === 'sim') {
         missingSim.push(k);
         continue;
@@ -1237,6 +1249,35 @@
       if (r.r === 1) stats[pid].ok++;
       else if (r.r === 0) stats[pid].no++;
     }
+    return { stats, missingSim };
+  }
+
+  function ensureSimPartIds(missingSim, onDone) {
+    if (!missingSim || !missingSim.length || !sb) return;
+    const gen = ++_partProgGen;
+    (async () => {
+      let fetched = false;
+      for (let i = 0; i < missingSim.length; i += 200) {
+        const chunk = missingSim.slice(i, i + 200);
+        try {
+          const { data } = await sb.from('questions').select('id, part_id').in('id', chunk);
+          (data || []).forEach((row) => {
+            if (row && row.id) { SIM_PART_MAP[row.id] = row.part_id || ''; fetched = true; }
+          });
+        } catch (_) {}
+      }
+      if (fetched && gen === _partProgGen && typeof onDone === 'function') onDone();
+    })();
+  }
+
+  function renderPartProgress() {
+    const box = $('recPartProg');
+    if (!box) return;
+    if (!PARTS.length) {
+      box.innerHTML = '<div class="empty">暂无板块数据</div>';
+      return;
+    }
+    const { stats, missingSim } = computePartStats();
     box.innerHTML = PARTS.map((p) => {
       const o = stats[p.partId] || { t: 0, d: 0, ok: 0, no: 0 };
       const pct = o.t ? Math.min(100, Math.round(o.d / o.t * 100)) : 0;
@@ -1250,23 +1291,7 @@
         '<span class="pacc' + accCls + '">正确率 ' + (acc !== null ? (acc + '%') : '—') + '</span>' +
       '</div>';
     }).join('');
-
-    if (missingSim.length && sb) {
-      const gen = ++_partProgGen;
-      (async () => {
-        let fetched = false;
-        for (let i = 0; i < missingSim.length; i += 200) {
-          const chunk = missingSim.slice(i, i + 200);
-          try {
-            const { data } = await sb.from('questions').select('id, part_id').in('id', chunk);
-            (data || []).forEach((row) => {
-              if (row && row.id) { SIM_PART_MAP[row.id] = row.part_id || ''; fetched = true; }
-            });
-          } catch (_) {}
-        }
-        if (fetched && gen === _partProgGen && CURRENT_VIEW === 'record') renderPartProgress();
-      })();
-    }
+    ensureSimPartIds(missingSim, () => { if (CURRENT_VIEW === 'record') renderPartProgress(); });
   }
 
   function renderRecord() {
