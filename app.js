@@ -1162,15 +1162,147 @@
   }
   window.jumpToPaper = jumpToPaper;
 
-  function renderRecord() {
-    let ok = 0, no = 0;
-    const ks = Object.keys(REC);
-    ks.forEach((k) => { if (REC[k].r === 1) ok++; else if (REC[k].r === 0) no++; });
+  const SIM_PART_MAP = {};
+  let _partProgGen = 0;
+
+  function dayKey(ts) {
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + _p2(d.getMonth() + 1) + '-' + _p2(d.getDate());
+  }
+  function parseQidMeta(id) {
+    const raw = String(id || '').replace(/^(eb|hr):/, '');
+    let m;
+    if ((m = raw.match(/^p(\d+)_/))) return { pool: 'cq', ch: +m[1] };
+    if ((m = raw.match(/^l(\d+)_/))) return { pool: 'quiz', ch: +m[1] };
+    if ((m = raw.match(/^y(\d+)_/))) return { pool: 'paper', paper_id: +m[1] };
+    if (/^s\d+/.test(raw)) return { pool: 'sim', ch: 0 };
+    return { pool: '', ch: 0 };
+  }
+  function recStats() {
+    let done = 0, ok = 0, no = 0, today = 0, paperDone = 0;
+    const todayK = dayKey(Date.now());
+    const daySet = new Set();
+    for (const k in REC) {
+      const r = REC[k];
+      if (!r) continue;
+      done++;
+      if (r.r === 1) ok++;
+      else if (r.r === 0) no++;
+      if (r.t) {
+        const dk = dayKey(r.t);
+        daySet.add(dk);
+        if (dk === todayK) today++;
+      }
+      const q = Q_STORE[k];
+      const pool = q ? q.pool : parseQidMeta(k).pool;
+      if (pool === 'paper') paperDone++;
+    }
     const rate = (ok + no) ? Math.round(ok / (ok + no) * 100) : 0;
-    $('recStatGrid').innerHTML = [
-      [ks.length, '累计练习题数'], [ok, '答对题数'], [no, '答错题数'],
-      [rate + '%', '正确率'], [HIST.length, '交卷次数'], [Object.keys(WRONG).length, '错题本']
-    ].map((c) => '<div class="rstat"><div class="v">' + c[0] + '</div><div class="k">' + c[1] + '</div></div>').join('');
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    let streak = 0;
+    while (daySet.has(dayKey(base.getTime() - streak * 86400000))) streak++;
+    const mainDone = done - paperDone;
+    const totalMain = (COUNTS.cq || 0) + (COUNTS.sim || 0) + (COUNTS.quiz || 0);
+    return { done, ok, no, rate, today, streak, mainDone, paperDone, totalMain };
+  }
+
+  function renderPartProgress() {
+    const box = $('recPartProg');
+    if (!box) return;
+    if (!PARTS.length) {
+      box.innerHTML = '<div class="empty">暂无板块数据</div>';
+      return;
+    }
+    const byPart = (COUNTS && COUNTS.by_part) || {};
+    const chToPart = {};
+    CATALOG.forEach((c) => { chToPart[c.ch_num] = c.part_id; });
+    const stats = {};
+    PARTS.forEach((p) => { stats[p.partId] = { t: +byPart[p.partId] || 0, d: 0, ok: 0, no: 0 }; });
+    const missingSim = [];
+    for (const k in REC) {
+      const r = REC[k];
+      if (!r) continue;
+      const q = Q_STORE[k];
+      const meta = parseQidMeta(k);
+      const pool = q ? q.pool : meta.pool;
+      if (pool === 'paper') continue;
+      let pid = (q && q.part_id) || SIM_PART_MAP[k] || (meta.ch ? chToPart[meta.ch] : '');
+      if (!pid && pool === 'sim') {
+        missingSim.push(k);
+        continue;
+      }
+      if (!pid || !stats[pid]) continue;
+      stats[pid].d++;
+      if (r.r === 1) stats[pid].ok++;
+      else if (r.r === 0) stats[pid].no++;
+    }
+    box.innerHTML = PARTS.map((p) => {
+      const o = stats[p.partId] || { t: 0, d: 0, ok: 0, no: 0 };
+      const pct = o.t ? Math.min(100, Math.round(o.d / o.t * 100)) : 0;
+      const judged = o.ok + o.no;
+      const acc = judged ? Math.round(o.ok / judged * 100) : null;
+      const accCls = acc === null ? '' : (acc >= 60 ? ' hi' : ' lo');
+      return '<div class="prow">' +
+        '<span class="pname">' + esc(p.partName) + '</span>' +
+        '<span class="pbar"><span style="width:' + pct + '%"></span></span>' +
+        '<span class="pval">' + o.d + ' / ' + (o.t || '—') + '（' + pct + '%）</span>' +
+        '<span class="pacc' + accCls + '">正确率 ' + (acc !== null ? (acc + '%') : '—') + '</span>' +
+      '</div>';
+    }).join('');
+
+    if (missingSim.length && sb) {
+      const gen = ++_partProgGen;
+      (async () => {
+        let fetched = false;
+        for (let i = 0; i < missingSim.length; i += 200) {
+          const chunk = missingSim.slice(i, i + 200);
+          try {
+            const { data } = await sb.from('questions').select('id, part_id').in('id', chunk);
+            (data || []).forEach((row) => {
+              if (row && row.id) { SIM_PART_MAP[row.id] = row.part_id || ''; fetched = true; }
+            });
+          } catch (_) {}
+        }
+        if (fetched && gen === _partProgGen && CURRENT_VIEW === 'record') renderPartProgress();
+      })();
+    }
+  }
+
+  function renderRecord() {
+    const st = recStats();
+    const ks = Object.keys(REC);
+    $('recStatGrid').innerHTML =
+      '<div class="rstat p"><div class="v">' + st.done + '<small>题</small></div><div class="k">累计已完成</div></div>' +
+      '<div class="rstat g"><div class="v">' + st.ok + '<small>题</small></div><div class="k">答对</div></div>' +
+      '<div class="rstat r"><div class="v">' + st.no + '<small>题</small></div><div class="k">答错</div></div>' +
+      '<div class="rstat b"><div class="v">' + st.rate + '<small>%</small></div><div class="k">正确率（不含看答案）</div></div>' +
+      '<div class="rstat"><div class="v">' + st.today + '<small>题</small></div><div class="k">今日完成</div></div>' +
+      '<div class="rstat"><div class="v">' + st.streak + '<small>天</small></div><div class="k">连续练习</div></div>' +
+      '<div class="rstat"><div class="v">' + st.mainDone + '<small>/' + (st.totalMain || '—') + '</small></div><div class="k">题库覆盖（练习+模拟+自测）</div></div>' +
+      '<div class="rstat"><div class="v">' + st.paperDone + '<small>题</small></div><div class="k">历年真题卷作答</div></div>';
+
+    // 近 14 天练习量柱状图
+    const cnt = {};
+    for (const k in REC) {
+      const t = REC[k] && REC[k].t;
+      if (t) { const dk = dayKey(t); cnt[dk] = (cnt[dk] || 0) + 1; }
+    }
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    const days = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(base.getTime() - i * 86400000);
+      const dk = dayKey(d.getTime());
+      days.push({ k: dk, lab: _p2(d.getMonth() + 1) + '/' + _p2(d.getDate()), n: cnt[dk] || 0 });
+    }
+    const mx = Math.max(1, ...days.map((d) => d.n));
+    $('recTrend').innerHTML = days.map((d) =>
+      '<div class="tb' + (d.n ? '' : ' zero') + '" title="' + d.k + '：' + d.n + ' 题"><em>' + (d.n || '') + '</em><u style="height:' + (d.n ? Math.max(4, Math.round(d.n / mx * 54)) : 2) + 'px"></u><b>' + d.lab + '</b></div>'
+    ).join('');
+
+    // 各板块完成进度
+    renderPartProgress();
 
     // 1) 可折叠：测验历史（分数强化 + 红绿区分合格/未合格）
     const revHist = HIST.slice().reverse();
@@ -1214,7 +1346,7 @@
     const sortedRecIds = ks.sort((a, b) => ((REC[b] && REC[b].t) || 0) - ((REC[a] && REC[a].t) || 0));
     $('recItemsCount').textContent = '（共 ' + sortedRecIds.length + ' 题）';
     $('recItemsPreview').textContent = sortedRecIds.length
-      ? ('答对 ' + ok + ' · 答错 ' + no + ' · 点击展开查看明细')
+      ? ('答对 ' + st.ok + ' · 答错 ' + st.no + ' · 点击展开查看明细')
       : '暂无作答记录';
     $('recItemsToggle').setAttribute('aria-expanded', _recItemsOpen ? 'true' : 'false');
     $('recItemsArrow').textContent = _recItemsOpen ? '收起 ▴' : '展开 ▾';

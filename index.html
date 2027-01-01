@@ -8,7 +8,7 @@
   <title>中级经济师备考系统 2026</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=20270101f">
+  <link rel="stylesheet" href="./styles.css?v=20270101g">
 </head>
 <body class="locked">
   <!-- 登录 / 注册门禁 -->
@@ -272,8 +272,14 @@
       <section class="view" id="record">
         <div class="card">
           <h2>📈 练习记录（云端自动同步）</h2>
+          <p class="pill">你做过的<b>每一道题</b>都会自动同步至当前账号云端——<b>关闭网页、刷新页面、换设备登录都不会丢失</b>。再次打开时，已完成的题目会自动恢复为「已完成」状态，直接显示作答、正确答案与解析；限时模考与历年真题卷的<b>交卷成绩</b>也会存入下方历史。</p>
           <div class="rgrid" id="recStatGrid"></div>
-          <div class="bar" style="margin:12px 0 16px">
+          <h3 class="rec-sec-h">📅 近 14 天练习量</h3>
+          <div class="trend" id="recTrend"></div>
+          <div class="rec-hint">柱高表示当天完成题数，数字为当天题量。</div>
+          <h3 class="rec-sec-h">🧭 各板块完成进度</h3>
+          <div id="recPartProg"></div>
+          <div class="bar" style="margin:18px 0 16px">
             <button class="btn" id="recSyncNow" type="button">☁ 立即同步云端</button>
             <button class="btn" id="recExport" type="button">⬇ 导出备份 JSON</button>
             <button class="btn" id="recImportBtn" type="button">⬆ 导入备份</button>
@@ -377,7 +383,7 @@
 
   <!-- 锁定官方 Supabase JS SDK v2 版本；本地脚本带版本号防 GitHub Pages / SW 缓存错配 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="./config.js?v=20270101f"></script>
-  <script src="./app.js?v=20270101f"></script>
+  <script src="./config.js?v=20270101g"></script>
+  <script src="./app.js?v=20270101g"></script>
 </body>
 </html>

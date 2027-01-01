@@ -142,10 +142,31 @@ button.btn:disabled{opacity:.55;cursor:not-allowed}
 .rqh{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;cursor:pointer;background:var(--panel2)}
 .rqb{display:none;padding:10px 12px;border-top:1px solid var(--line)}
 .rqb.show{display:block}
-.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:8px 0 16px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:12px 0 16px}
 .rstat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.rstat .v{font-size:24px;font-weight:800;line-height:1.2}
+.rstat .v{font-size:24px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}
+.rstat .v small{font-size:13px;font-weight:600;color:var(--muted);margin-left:2px}
 .rstat .k{font-size:12px;color:var(--muted);margin-top:4px}
+.rstat.p .v{color:var(--accent)}
+.rstat.g .v{color:var(--green)}
+.rstat.r .v{color:var(--red)}
+.rstat.b .v{color:var(--accent2)}
+.rec-sec-h{font-size:14.5px;font-weight:700;color:var(--accent2);margin:16px 0 8px}
+.rec-hint{font-size:12px;color:var(--muted);margin-top:4px}
+.trend{display:flex;align-items:flex-end;gap:5px;height:96px;padding:10px 8px 6px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;margin-bottom:4px}
+.trend .tb{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px}
+.trend .tb u{display:block;width:100%;max-width:36px;background:linear-gradient(180deg,var(--accent),var(--accent2));border-radius:4px 4px 0 0;min-height:2px;text-decoration:none}
+.trend .tb b{font-size:10px;color:var(--muted);font-weight:600;white-space:nowrap}
+.trend .tb em{font-size:10px;color:var(--accent);font-style:normal;font-weight:700;min-height:13px;line-height:13px}
+.trend .tb.zero u{background:var(--line)}
+.prow{display:flex;align-items:center;gap:12px;margin:8px 0;font-size:13px}
+.prow .pname{width:116px;color:var(--sub);flex:none;text-align:right;font-weight:600}
+.prow .pbar{flex:1;height:10px;background:var(--panel2);border-radius:6px;overflow:hidden;border:1px solid rgba(15,23,42,.05)}
+.prow .pbar>span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:6px;transition:width .25s ease}
+.prow .pval{width:128px;color:var(--text);flex:none;font-variant-numeric:tabular-nums;text-align:right}
+.prow .pacc{width:88px;color:var(--muted);flex:none;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.prow .pacc.hi{color:var(--green);font-weight:600}
+.prow .pacc.lo{color:var(--red)}
 /* 可折叠练习清单（与「章节学习」.ch .chh 视觉风格完全一致） */
 .fold-box{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
 .fold-head{width:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 16px;background:var(--panel2);cursor:pointer;user-select:none;color:var(--text);font-size:14px;transition:background .15s}
@@ -241,4 +262,10 @@ button.btn:disabled{opacity:.55;cursor:not-allowed}
   .hrow{flex-wrap:wrap;gap:8px 12px}
   .hrow .hsc{min-width:72px}
   .hrow .hright{width:100%;justify-content:space-between}
+  .trend{gap:2px;padding:8px 4px 4px}
+  .trend .tb b{font-size:9px}
+  .prow{flex-wrap:wrap;gap:4px 8px}
+  .prow .pname{width:auto;text-align:left}
+  .prow .pbar{flex:1 1 100%;order:3}
+  .prow .pval,.prow .pacc{width:auto;font-size:12px}
 }
