@@ -86,7 +86,7 @@
 
   // 用户进度状态（按 user_id × subject 隔离）
   let REC = {}, HIST = [], MASTER = {}, WRONG = {}, FAV = {}, DEL = { rec: {}, wrong: {}, fav: {}, master: {} };
-  let _syncTimer = null;
+  let _syncTimer = null, _syncDirty = false, _lastPullAt = 0;
 
   function hasVip(subj) {
     const s = subj || SUBJ;
@@ -267,8 +267,9 @@
         mergePayload(data.payload);
         saveLocalState();
       }
+      _lastPullAt = Date.now();
       updateBadgesAndProgress();
-      setSyncStatus('已同步 ' + fmtTime(Date.now()));
+      setSyncStatus('已同步 ' + fmtTime(_lastPullAt));
     } catch (e) {
       setSyncStatus('拉取失败：' + (e.message || e));
     }
@@ -276,6 +277,7 @@
 
   async function syncPush() {
     if (!sb || !SESSION) return;
+    _syncDirty = false;
     setSyncStatus('上传中…');
     try {
       const { data } = await sb.from('user_sync')
@@ -293,8 +295,10 @@
         updated_at: new Date().toISOString()
       }, { onConflict: 'user_id,subject' });
       if (error) throw error;
+      _lastPullAt = Date.now();
       setSyncStatus('已同步到云端 ✓');
     } catch (e) {
+      _syncDirty = true;
       setSyncStatus('同步失败：' + (e.message || e));
     }
   }
@@ -302,8 +306,16 @@
   function scheduleSync() {
     saveLocalState();
     updateBadgesAndProgress();
+    _syncDirty = true;
     if (_syncTimer) clearTimeout(_syncTimer);
     _syncTimer = setTimeout(syncPush, 1800);
+  }
+
+  function flushSyncNow() {
+    if (!_syncDirty) return;
+    if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+    saveLocalState();
+    void syncPush();
   }
 
   function recPut(qid, ua, r, sc) {
@@ -492,15 +504,16 @@
   function cardHtml(q, showTags, reveal) {
     const id = q.id;
     const isM = qIsMulti(q);
-    const rec = reveal ? null : REC[id];
+    // 即使在错题本/收藏夹（reveal=true）中也保留历史作答记录，清晰标出你曾经错选的选项
+    const rec = REC[id] || null;
+    const hasAns = !!(rec && isAnswered(rec.a));
     const done = !!(reveal || rec);
     const ansArr = done ? (Array.isArray(q.answer) ? q.answer : [q.answer]) : [];
-    const uaArr = rec ? pickedArr(rec.a) : [];
+    const uaArr = hasAns ? pickedArr(rec.a) : [];
     const tags = [];
-    if (REC[id]) {
-      const r = REC[id];
-      const scTxt = typeof r.sc === 'number' ? (' · 得 ' + r.sc + '/' + qFullScore(q) + ' 分') : '';
-      tags.push('<span class="tag ' + (r.r === 1 ? 'year' : 'real') + '">' + (r.r === 1 ? '✅ 答对' : (r.r === 0 ? '❌ 答错' : '👁 已看答案')) + scTxt + '</span>');
+    if (rec) {
+      const scTxt = typeof rec.sc === 'number' ? (' · 得 ' + rec.sc + '/' + qFullScore(q) + ' 分') : '';
+      tags.push('<span class="tag ' + (rec.r === 1 ? 'year' : 'real') + '">' + (rec.r === 1 ? '✅ 答对' : (rec.r === 0 ? '❌ 答错' : '👁 已看答案')) + scTxt + '</span>');
     }
     if (showTags) {
       if (q.is_case) tags.push('<span class="tag cs">案例分析题</span>');
@@ -518,19 +531,27 @@
       return ' dim';
     };
     const opts = (q.options || []).map((o, i) => {
+      const wrongHint = (done && uaArr.indexOf(i) >= 0 && ansArr.indexOf(i) < 0) ? '<span class="opt-picked-tag no">你的错选</span>'
+        : ((done && uaArr.indexOf(i) >= 0 && ansArr.indexOf(i) >= 0) ? '<span class="opt-picked-tag ok">你已选</span>' : '');
       if (isM) {
-        const box = reveal ? '' : ('<input type="checkbox" data-i="' + i + '"' + (uaArr.indexOf(i) >= 0 ? ' checked' : '') + (done ? ' disabled' : '') + '> ');
-        return '<label class="opt' + mark(i) + '" data-i="' + i + '">' + box + esc(o) + '</label>';
+        const box = done ? '' : ('<input type="checkbox" data-i="' + i + '"> ');
+        return '<label class="opt' + mark(i) + '" data-i="' + i + '">' + box + '<span style="flex:1">' + esc(o) + '</span>' + wrongHint + '</label>';
       }
-      return '<div class="opt' + mark(i) + '" data-i="' + i + '">' + esc(o) + '</div>';
+      return '<div class="opt' + mark(i) + '" data-i="' + i + '"><span style="flex:1">' + esc(o) + '</span>' + wrongHint + '</div>';
     }).join('');
     const act = (isM && !done) ? '<div class="qact"><button class="btn pri q-submit" type="button">提交判分</button></div>' : '';
-    const exHtml = done
-      ? ((rec ? '<div style="margin-bottom:8px"><b>本题得分：</b>' + qScoreBadgeHtml(q, rec.a) + '</div>' : '') + ansBadgeHtml(q.answer, q.options, isM) + fmtExplain(q.explain))
-      : '';
+    let exHead = '';
+    if (done && hasAns) {
+      const d = qScoreDetail(q, rec.a);
+      const uCls = d.ok ? 'ok' : (d.partial ? 'part' : 'no');
+      const uLts = uaArr.slice().sort((x, y) => x - y).map((i) => '<span class="lt ' + uCls + '">' + _LT.charAt(i) + '</span>').join('');
+      exHead = '<div class="exans exans-user"><span class="lb ' + uCls + '">' + (d.ok ? '✓ 你的答案' : (d.partial ? '½ 你的答案（少选）' : '✗ 你的错选')) + '</span>' +
+        uLts + qScoreBadgeHtml(q, rec.a) + '</div>';
+    }
+    const exHtml = done ? (exHead + ansBadgeHtml(q.answer, q.options, isM) + fmtExplain(q.explain)) : '';
     const coll = '<div class="qcoll">' +
-      (rec ? '<button class="cbtn q-redo" data-id="' + id + '" type="button">↺ 重做</button>'
-           : '<button class="cbtn q-reveal" data-id="' + id + '" type="button">👁 看答案</button>') +
+      (done ? '<button class="cbtn q-redo" data-id="' + id + '" type="button">↺ 重做本题</button>'
+            : '<button class="cbtn q-reveal" data-id="' + id + '" type="button">👁 看答案</button>') +
       '<button class="cbtn fav' + (FAV[id] ? ' on' : '') + '" data-favid="' + id + '" type="button">' + (FAV[id] ? '★ 已收藏' : '☆ 收藏') + '</button>' +
       '<button class="cbtn wrong' + (WRONG[id] ? ' on' : '') + '" data-wrid="' + id + '" type="button">' + (WRONG[id] ? '✗ 已记错' : '○ 记错题') + '</button>' +
       '</div>';
@@ -1408,16 +1429,27 @@
       }
     });
 
-    // 回前台复核设备会话 + 校准模考倒计时
+    // 切后台 / 关页前立即补传未同步进度；回前台复核设备、校准模考倒计时并自动拉取跨端新进度
     document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushSyncNow();
+        return;
+      }
       if (document.visibilityState !== 'visible') return;
       if (examState && !examState.submitted) tickExamTimer();
       if (sb && SESSION) {
         sb.rpc('check_device', { p_device_id: DEVICE_ID }).then(({ data }) => {
           if (data === false) forceSignOut('账号已在其他设备登录（超出同时在线上限），本设备已安全退出。');
         }).catch(() => {});
+        if (!_syncDirty && Date.now() - _lastPullAt > 5000) {
+          syncPull().then(() => {
+            if (['home', 'record', 'wrong', 'fav'].includes(CURRENT_VIEW)) renderCurrentView();
+          }).catch(() => {});
+        }
       }
     });
+    window.addEventListener('pagehide', flushSyncNow);
+    window.addEventListener('beforeunload', flushSyncNow);
   }
 
   async function boot() {

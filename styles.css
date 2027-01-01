@@ -104,8 +104,16 @@ button.btn:disabled{opacity:.55;cursor:not-allowed}
 .qex{margin-top:10px;padding:10px 12px;background:rgba(43,127,224,.06);border-left:3px solid var(--accent2);border-radius:8px;font-size:13px;color:var(--sub);display:none}
 .qex.show{display:block}
 .exans{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed rgba(17,160,90,.35)}
+.exans.exans-user{border-bottom:1px dashed rgba(226,59,78,.28)}
 .exans .lb{font-weight:700;color:var(--green)}
+.exans .lb.no{color:var(--red)}
+.exans .lb.part{color:var(--gold)}
 .exans .lt{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:rgba(17,160,90,.14);border:1px solid var(--green);color:#0f7a45;font-weight:800}
+.exans .lt.no{background:rgba(226,59,78,.14);border-color:var(--red);color:#c01f2e}
+.exans .lt.part{background:rgba(179,116,15,.14);border-color:var(--gold);color:#8d5908}
+.opt-picked-tag{flex:none;font-size:11px;font-weight:700;padding:1px 7px;border-radius:12px;margin-left:auto}
+.opt-picked-tag.no{background:rgba(226,59,78,.14);color:#c01f2e;border:1px solid rgba(226,59,78,.35)}
+.opt-picked-tag.ok{background:rgba(17,160,90,.14);color:#0f7a45;border:1px solid rgba(17,160,90,.35)}
 .exsec{margin-top:8px;padding:9px 11px;background:#fff;border:1px solid var(--line);border-left:3px solid var(--accent2);border-radius:8px}
 .exsec .exh{font-weight:700;color:var(--accent2);font-size:13px;margin-bottom:4px}
 .exsec .exb{font-size:13px;line-height:1.8;color:var(--sub);white-space:pre-wrap;word-break:break-word}
