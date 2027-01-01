@@ -585,6 +585,8 @@
 
   // 全局卡片点击委托
   document.addEventListener('click', (e) => {
+    const jmpP = e.target.closest('[data-jumppaper]');
+    if (jmpP) { void jumpToPaper(jmpP.dataset.jumppaper); return; }
     const jmpB = e.target.closest('[data-jumpid]');
     if (jmpB) { void jumpToQ(jmpB.dataset.jumpid); return; }
     const favB = e.target.closest('[data-favid]');
@@ -1127,6 +1129,38 @@
 
   function histPassLine(h) { return Math.ceil((+h.max || 140) * 0.6); }
   function histIsPass(h) { return typeof h.pass === 'boolean' ? h.pass : ((+h.score || 0) >= histPassLine(h)); }
+  function normTitle(s) { return String(s || '').replace(/[\s()（）《》·\-—]/g, ''); }
+  function findPaperForHist(h) {
+    if (!h) return null;
+    if (h.paper_id != null) {
+      const byId = PAPERS.find((p) => p.paper_id === +h.paper_id);
+      if (byId) return byId;
+    }
+    if (h.title) {
+      const exact = PAPERS.find((p) => p.title === h.title);
+      if (exact) return exact;
+      const nt = normTitle(h.title);
+      const fuzzy = PAPERS.find((p) => {
+        const np = normTitle(p.title);
+        return np && nt && (np === nt || nt.includes(np) || np.includes(nt));
+      });
+      if (fuzzy) return fuzzy;
+    }
+    return null;
+  }
+
+  async function jumpToPaper(paperId) {
+    const meta = PAPERS.find((p) => p.paper_id === +paperId);
+    if (!meta) { alert('未找到对应的历年真题套卷'); return; }
+    if (!meta.is_free && !hasVip(SUBJ)) {
+      openVipModal('「' + meta.title + '」为会员专享试卷，开通会员后即可回到原卷查看与重做。');
+      return;
+    }
+    showView('papers');
+    await openPaper(meta);
+    if (window.scrollTo) window.scrollTo(0, 0);
+  }
+  window.jumpToPaper = jumpToPaper;
 
   function renderRecord() {
     let ok = 0, no = 0;
@@ -1157,6 +1191,8 @@
           const pass = histIsPass(h);
           const cls = pass ? 'pass' : 'fail';
           const modeLabel = h.m === 'paper' ? '📜 历年真题' : '⏱️ 限时模考';
+          const mp = (h.m === 'paper' || !h.m) ? findPaperForHist(h) : null;
+          const goBtn = mp ? '<button class="cbtn" data-jumppaper="' + mp.paper_id + '" type="button">↩ 回到原卷</button>' : '';
           return '<div class="hrow ' + cls + '">' +
             '<div class="hsc ' + cls + '"><span class="num">' + h.score + '</span><span class="den">/' + h.max + '</span></div>' +
             '<div class="hmain">' +
@@ -1166,7 +1202,7 @@
                 '<span class="hline">合格线 ' + histPassLine(h) + ' 分</span>' +
               '</div>' +
             '</div>' +
-            '<div class="htime">' + fmtTime(h.t) + '</div>' +
+            '<div class="hright"><span class="htime">' + fmtTime(h.t) + '</span>' + goBtn + '</div>' +
           '</div>';
         }).join('')
         : '<div class="empty">暂无交卷历史</div>';
@@ -1506,7 +1542,21 @@
     $('paperPrev').onclick = () => { if (paperRun && paperRun.idx > 0) { paperRun.idx--; renderPaperQuestion(); } };
     $('paperNext').onclick = () => { if (paperRun && paperRun.idx < paperRun.qs.length - 1) { paperRun.idx++; renderPaperQuestion(); } };
     $('paperSubmit').onclick = finalizePaper;
-    $('paperQuit').onclick = () => { paperRun = null; renderPapersList(); };
+    $('paperQuit').onclick = () => {
+      const lastPid = paperRun && paperRun.meta && paperRun.meta.paper_id;
+      paperRun = null;
+      renderPapersList();
+      if (lastPid != null) {
+        setTimeout(() => {
+          const el = document.querySelector('#papersCards .pcard[data-pid="' + lastPid + '"]');
+          if (el) {
+            if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('flash');
+            setTimeout(() => el.classList.remove('flash'), 1800);
+          }
+        }, 50);
+      }
+    };
 
     $('examStart').onclick = startExam;
     $('examPrev').onclick = () => { if (examState && examState.idx > 0) { examState.idx--; renderExamQuestion(); } };

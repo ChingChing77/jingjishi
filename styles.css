@@ -174,6 +174,7 @@ button.btn:disabled{opacity:.55;cursor:not-allowed}
 .hrow .hbadge.pass{background:rgba(17,160,90,.12);color:#0f7a45;border:1px solid rgba(17,160,90,.35)}
 .hrow .hbadge.fail{background:rgba(226,59,78,.12);color:#c01f2e;border:1px solid rgba(226,59,78,.35)}
 .hrow .hline{color:var(--muted)}
+.hrow .hright{flex:none;display:flex;align-items:center;gap:10px}
 .hrow .htime{flex:none;font-size:12px;color:var(--muted);white-space:nowrap}
 .pscore{display:inline-flex;align-items:center;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
 .pscore.pass{background:rgba(17,160,90,.13);color:#0f7a45;border:1px solid rgba(17,160,90,.4)}
@@ -193,7 +194,7 @@ button.btn:disabled{opacity:.55;cursor:not-allowed}
 .recrow .rgo{flex:none;align-self:center}
 .ansmini{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:rgba(17,160,90,.13);border:1px solid var(--green);color:#0f7a45;font-weight:800;font-size:12px;line-height:1;margin-left:3px}
 .ansmini.no{background:rgba(226,59,78,.13);border-color:var(--red);color:#c01f2e}
-.q.flash{outline:2px solid var(--accent);box-shadow:0 0 0 4px rgba(106,75,240,.22)}
+.q.flash,.pcard.flash{outline:2px solid var(--accent);box-shadow:0 0 0 4px rgba(106,75,240,.22)}
 /* 会员套餐 & 付费墙弹窗 */
 .plans-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:14px 0}
 .plan-card{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--panel2);display:flex;flex-direction:column}
@@ -239,5 +240,5 @@ button.btn:disabled{opacity:.55;cursor:not-allowed}
   .card{padding:16px 14px}
   .hrow{flex-wrap:wrap;gap:8px 12px}
   .hrow .hsc{min-width:72px}
-  .hrow .htime{width:100%}
+  .hrow .hright{width:100%;justify-content:space-between}
 }
