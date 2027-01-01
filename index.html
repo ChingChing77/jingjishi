@@ -8,7 +8,7 @@
   <title>中级经济师备考系统 2026</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20270101c">
 </head>
 <body class="locked">
   <!-- 登录 / 注册门禁 -->
@@ -282,22 +282,22 @@
             <span class="stat" id="syncStatusText"></span>
           </div>
           <div class="fold-box" id="recHistBox">
-            <button class="fold-head" id="recHistToggle" type="button" aria-expanded="false">
+            <div class="fold-head" id="recHistToggle" role="button" tabindex="0" aria-expanded="false">
               <span class="fold-title">🏁 测验历史 <small id="recHistCount"></small></span>
               <span class="fold-preview" id="recHistPreview"></span>
               <span class="fold-arrow" id="recHistArrow">展开 ▾</span>
-            </button>
+            </div>
             <div class="fold-body" id="recHistBody" style="display:none">
               <div id="recHist"></div>
               <div class="bar" id="recHistMoreBar" style="display:none;margin-top:8px"><button class="btn" id="recHistMore" type="button">加载更多</button></div>
             </div>
           </div>
           <div class="fold-box" id="recItemsBox" style="margin-top:12px">
-            <button class="fold-head" id="recItemsToggle" type="button" aria-expanded="false">
+            <div class="fold-head" id="recItemsToggle" role="button" tabindex="0" aria-expanded="false">
               <span class="fold-title">📝 已练习题目清单 <small id="recItemsCount"></small></span>
               <span class="fold-preview" id="recItemsPreview"></span>
               <span class="fold-arrow" id="recItemsArrow">展开 ▾</span>
-            </button>
+            </div>
             <div class="fold-body" id="recItemsBody" style="display:none">
               <div id="recItemsList"></div>
               <div class="bar" id="recItemsMoreBar" style="display:none;margin-top:8px"><button class="btn" id="recItemsMore" type="button">加载更多</button></div>
@@ -375,9 +375,9 @@
     </main>
   </div>
 
-  <!-- 锁定官方 Supabase JS SDK v2 版本 -->
+  <!-- 锁定官方 Supabase JS SDK v2 版本；本地脚本带版本号防 GitHub Pages / SW 缓存错配 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="./config.js"></script>
-  <script src="./app.js"></script>
+  <script src="./config.js?v=20270101c"></script>
+  <script src="./app.js?v=20270101c"></script>
 </body>
 </html>

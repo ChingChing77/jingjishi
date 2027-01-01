@@ -1,11 +1,13 @@
-/* 中级经济师备考系统 · 静态壳缓存（仅缓存前端静态资源，绝不拦截 Supabase API） */
+/* 中级经济师备考系统 · 静态壳缓存（网络优先且绕过 HTTP 旧缓存，绝不拦截 Supabase API） */
 'use strict';
-const CACHE = 'economist-pro-v3';
-const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'economist-pro-v4';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((c) => Promise.all(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -26,9 +28,9 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/sw.js') || url.pathname.endsWith('/config.js')) return;
 
-  // 网络优先 + 离线回退缓存，保证每次推代码都能快速拿到新版
+  // 网络优先 + 绕过浏览器 10 分钟 HTTP 旧缓存，确保 index/css/js 版本始终严格同步
   e.respondWith(
-    fetch(req).then((res) => {
+    fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res && res.ok && res.status === 200) {
         const cp = res.clone();
         caches.open(CACHE).then((c) => c.put(req, cp)).catch(() => {});
