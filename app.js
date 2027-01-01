@@ -807,16 +807,31 @@
     $('papersReport').style.display = 'none';
     $('papersStat').textContent = '共 ' + PAPERS.length + ' 套真实考卷（最新 1 套免费试刷）';
     if (!PAPERS.length) { $('papersCards').innerHTML = '<div class="empty">暂无真题数据</div>'; return; }
+    const latestHistForPaper = (p) => {
+      for (let i = HIST.length - 1; i >= 0; i--) {
+        const h = HIST[i];
+        if (!h || h.m !== 'paper') continue;
+        if (h.paper_id === p.paper_id || h.title === p.title || (h.title && p.title && (h.title.includes(p.title) || p.title.includes(h.title)))) return h;
+      }
+      return null;
+    };
     $('papersCards').innerHTML = PAPERS.map((p) => {
       const unlocked = p.is_free || hasVip(SUBJ);
       const badge = unlocked
         ? (p.is_free && !hasVip(SUBJ) ? '<span class="badge-free">免费试刷</span>' : '')
         : '<span class="badge-lock">🔒 会员专享</span>';
+      const lh = latestHistForPaper(p);
+      const scoreBadge = lh
+        ? (() => {
+          const pass = histIsPass(lh);
+          return '<span class="pscore ' + (pass ? 'pass' : 'fail') + '">' + (pass ? '✓ ' : '✗ ') + lh.score + ' / ' + lh.max + ' 分 · ' + (pass ? '合格' : '未合格') + '</span>';
+        })()
+        : '';
       const brk = '单选 ' + p.single_cnt + ' + 多选 ' + p.multiple_cnt + (p.case_cnt ? (' + 案例分析 ' + p.case_cnt) : '');
       return '<div class="pcard" data-pid="' + p.paper_id + '" data-unlocked="' + (unlocked ? '1' : '0') + '">' +
-        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pt">' + esc(p.title) + '</span>' + badge + '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pt">' + esc(p.title) + '</span>' + badge + scoreBadge + '</div>' +
         '<div class="pm">' + esc(p.year_span) + ' · 共 ' + p.total + ' 题（' + brk + '）· ' + p.points + ' 分</div>' +
-        '<button class="btn ' + (unlocked ? 'pri' : '') + '" type="button">' + (unlocked ? '▶ 开始答题' : '🔒 解锁本卷') + '</button></div>';
+        '<button class="btn ' + (unlocked ? 'pri' : '') + '" type="button">' + (unlocked ? (lh ? '↺ 再次答题' : '▶ 开始答题') : '🔒 解锁本卷') + '</button></div>';
     }).join('');
     $('papersCards').querySelectorAll('.pcard').forEach((card) => {
       card.onclick = () => {
@@ -924,7 +939,7 @@
     });
     score = +score.toFixed(2);
     const maxScore = scoreMax(s.qs), passScore = Math.ceil(maxScore * 0.6), pass = score >= passScore;
-    HIST.push({ m: 'paper', title: s.meta.title, score, max: maxScore, correct, total: s.qs.length, t: Date.now() });
+    HIST.push({ m: 'paper', paper_id: s.meta.paper_id, title: s.meta.title, score, max: maxScore, pass, correct, total: s.qs.length, t: Date.now() });
     scheduleSync();
     $('papersRun').style.display = 'none';
     $('papersReport').style.display = 'block';
@@ -1062,7 +1077,7 @@
     });
     score = +score.toFixed(2);
     const maxScore = scoreMax(s.qs), passScore = Math.ceil(maxScore * 0.6), pass = score >= passScore;
-    HIST.push({ m: 'exam', title: s.title, score, max: maxScore, correct, total: s.qs.length, t: Date.now() });
+    HIST.push({ m: 'exam', title: s.title, score, max: maxScore, pass, correct, total: s.qs.length, t: Date.now() });
     scheduleSync();
     $('examRun').style.display = 'none';
     $('examReport').style.display = 'block';
@@ -1110,6 +1125,9 @@
     body.innerHTML = items.length ? items.slice(0, 60).map((q) => cardHtml(q, true, true)).join('') : '<div class="empty">没有匹配的题目（或对应科目会员已过期）。</div>';
   }
 
+  function histPassLine(h) { return Math.ceil((+h.max || 140) * 0.6); }
+  function histIsPass(h) { return typeof h.pass === 'boolean' ? h.pass : ((+h.score || 0) >= histPassLine(h)); }
+
   function renderRecord() {
     let ok = 0, no = 0;
     const ks = Object.keys(REC);
@@ -1120,19 +1138,37 @@
       [rate + '%', '正确率'], [HIST.length, '交卷次数'], [Object.keys(WRONG).length, '错题本']
     ].map((c) => '<div class="rstat"><div class="v">' + c[0] + '</div><div class="k">' + c[1] + '</div></div>').join('');
 
-    // 1) 可折叠：测验历史
+    // 1) 可折叠：测验历史（分数强化 + 红绿区分合格/未合格）
     const revHist = HIST.slice().reverse();
     $('recHistCount').textContent = '（共 ' + revHist.length + ' 条）';
-    $('recHistPreview').textContent = revHist.length
-      ? ('最新：' + revHist[0].title + ' · ' + revHist[0].score + '/' + revHist[0].max + '分')
-      : '暂无交卷记录';
+    if (revHist.length) {
+      const h0 = revHist[0], p0 = histIsPass(h0);
+      $('recHistPreview').innerHTML = '最新：' + esc(h0.title) + ' · <b class="hprev-sc ' + (p0 ? 'pass' : 'fail') + '">' + h0.score + '/' + h0.max + '分（' + (p0 ? '合格' : '未合格') + '）</b>';
+    } else {
+      $('recHistPreview').textContent = '暂无交卷记录';
+    }
     $('recHistToggle').setAttribute('aria-expanded', _histOpen ? 'true' : 'false');
     $('recHistArrow').textContent = _histOpen ? '收起 ▴' : '展开 ▾';
     $('recHistBody').style.display = _histOpen ? 'block' : 'none';
     if (_histOpen) {
       const showH = revHist.slice(0, _histShown);
       $('recHist').innerHTML = showH.length
-        ? showH.map((h) => '<div class="pill" style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px"><span><b>' + esc(h.title) + '</b> · ' + h.score + ' / ' + h.max + ' 分（答对 ' + h.correct + '/' + h.total + '）</span><span style="color:var(--muted);flex:none">' + fmtTime(h.t) + '</span></div>').join('')
+        ? showH.map((h) => {
+          const pass = histIsPass(h);
+          const cls = pass ? 'pass' : 'fail';
+          const modeLabel = h.m === 'paper' ? '📜 历年真题' : '⏱️ 限时模考';
+          return '<div class="hrow ' + cls + '">' +
+            '<div class="hsc ' + cls + '"><span class="num">' + h.score + '</span><span class="den">/' + h.max + '</span></div>' +
+            '<div class="hmain">' +
+              '<div class="htitle"><span class="hmode">' + modeLabel + '</span>' + esc(h.title) + '</div>' +
+              '<div class="hsub"><span>答对 ' + h.correct + ' / ' + h.total + ' 题</span>' +
+                '<span class="hbadge ' + cls + '">' + (pass ? '✓ 合格' : '✗ 未合格') + '</span>' +
+                '<span class="hline">合格线 ' + histPassLine(h) + ' 分</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="htime">' + fmtTime(h.t) + '</div>' +
+          '</div>';
+        }).join('')
         : '<div class="empty">暂无交卷历史</div>';
       $('recHistMoreBar').style.display = revHist.length > showH.length ? '' : 'none';
       $('recHistMore').textContent = '加载更多（还有 ' + (revHist.length - showH.length) + ' 条）';
